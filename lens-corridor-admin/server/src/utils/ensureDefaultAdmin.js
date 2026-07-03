@@ -1,6 +1,11 @@
 const bcrypt = require('bcryptjs');
 const Admin = require('../models/Admin');
 
+const DEFAULT_ADMIN_EMAIL = 'admin@lenscorridor.com';
+const DEFAULT_ADMIN_PASSWORD = 'LensCorridor@2026';
+const LEGACY_ADMIN_EMAIL = 'admin@example.com';
+const LEGACY_ADMIN_PASSWORDS = ['password'];
+
 const normalizeAdminEmail = (value = '') => {
   const input = String(value || '').trim();
   const markdownMatch = input.match(/\[([^\]]+)\]\(mailto:([^)]+)\)/i);
@@ -14,19 +19,20 @@ const normalizeAdminEmail = (value = '') => {
 
 const getDefaultAdminConfig = () => ({
   name: process.env.ADMIN_NAME || 'Super Admin',
-  email: normalizeAdminEmail(process.env.ADMIN_EMAIL || 'admin@example.com'),
-  password: process.env.ADMIN_PASSWORD || 'password',
+  email: normalizeAdminEmail(process.env.ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL),
+  password: process.env.ADMIN_PASSWORD || DEFAULT_ADMIN_PASSWORD,
   role: process.env.ADMIN_ROLE || 'admin',
   status: 'active',
 });
 
 const ensureDefaultAdmin = async () => {
   const defaultAdmin = getDefaultAdminConfig();
-  const configuredEmail = String(process.env.ADMIN_EMAIL || 'admin@example.com').trim().toLowerCase();
+  const configuredEmail = String(process.env.ADMIN_EMAIL || DEFAULT_ADMIN_EMAIL).trim().toLowerCase();
   const candidateEmails = [...new Set([
     defaultAdmin.email,
     configuredEmail,
     configuredEmail.replace(/^mailto:/i, ''),
+    LEGACY_ADMIN_EMAIL,
   ].filter(Boolean))];
   const existingAdmin = await Admin.findOne({ email: { $in: candidateEmails } });
 
@@ -50,6 +56,15 @@ const ensureDefaultAdmin = async () => {
 
     if (existingAdmin.status !== 'active') {
       existingAdmin.status = 'active';
+      shouldSave = true;
+    }
+
+    const usesLegacyPassword = await Promise.all(
+      LEGACY_ADMIN_PASSWORDS.map((legacyPassword) => bcrypt.compare(legacyPassword, existingAdmin.password))
+    ).then((results) => results.some(Boolean));
+
+    if (usesLegacyPassword && defaultAdmin.password !== LEGACY_ADMIN_PASSWORDS[0]) {
+      existingAdmin.password = await bcrypt.hash(defaultAdmin.password, 10);
       shouldSave = true;
     }
 

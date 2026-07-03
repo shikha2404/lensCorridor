@@ -330,8 +330,8 @@ const eyePowerData = [
 
 const adminSeedData = {
   name: 'Super Admin',
-  email: 'admin@example.com',
-  password: 'password',
+  email: 'admin@lenscorridor.com',
+  password: 'LensCorridor@2026',
   role: 'admin',
   status: 'active',
 };

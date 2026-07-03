@@ -7,6 +7,7 @@ const Login = ({ onLogin }) => {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
 
   const adminBaseUrl = useMemo(() => {
     return buildApiUrl('')
@@ -127,14 +128,36 @@ const Login = ({ onLogin }) => {
 
             <div className="field space-y-2">
               <label className="block text-xs font-bold text-muted uppercase tracking-wide">Password</label>
-              <input
-                className="input filled h-11 px-4 rounded-2xl"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                type="password"
-                autoComplete="current-password"
-                required
-              />
+              <div className="relative">
+                <input
+                  className="input filled h-11 w-full rounded-2xl px-4 pr-12"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-slate-500 transition-colors hover:text-slate-700"
+                  onClick={() => setShowPassword((current) => !current)}
+                >
+                  {showPassword ? (
+                    <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3l18 18" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M10.58 10.58A2 2 0 0012 14a2 2 0 001.42-.58" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9.88 5.09A9.77 9.77 0 0112 4.8c4.68 0 8.61 3.02 10 7.2a11.8 11.8 0 01-4.04 5.34M6.61 6.62A11.77 11.77 0 002 12c1.39 4.18 5.32 7.2 10 7.2a9.8 9.8 0 004.22-.95" />
+                    </svg>
+                  ) : (
+                    <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M2 12c1.39-4.18 5.32-7.2 10-7.2s8.61 3.02 10 7.2c-1.39 4.18-5.32 7.2-10 7.2S3.39 16.18 2 12z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 15a3 3 0 100-6 3 3 0 000 6z" />
+                    </svg>
+                  )}
+                </button>
+              </div>
             </div>
 
             <div className="login-actions space-y-2">
