@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import { InfoCard, MiniCard, StatusBadge } from './AdminUiPrimitives'
-import { buildApiUrl } from '../../lib/api'
+import { buildApiUrl, resolveMediaUrl } from '../../lib/api'
 
 const adminBaseUrl = buildApiUrl('')
 
@@ -615,7 +615,7 @@ const MasterSectionPage = ({
                       <div className="table-cell-stack">
                         <div className="table-image-preview">
                           {row.image ? (
-                            <img alt={row.imageAlt || row.title} src={`${adminBaseUrl}${row.image}`} />
+                            <img alt={row.imageAlt || row.title} src={resolveMediaUrl(row.image)} />
                           ) : (
                             <span>No image</span>
                           )}
@@ -668,7 +668,7 @@ const MasterSectionPage = ({
                 <div style={{ marginTop: '8px' }}>
                   <img
                     alt={selectedMaster?.title}
-                    src={`${adminBaseUrl}${selectedMaster.image}`}
+                    src={resolveMediaUrl(selectedMaster.image)}
                     style={{ display: 'block', maxWidth: '180px', borderRadius: 10 }}
                   />
                 </div>
@@ -718,7 +718,8 @@ const MasterSectionPage = ({
                         return
                       }
 
-                      window.location.reload()
+                      selectedMaster._pendingImageFile = null
+                      refreshMasterItems()
                     } catch (error) {
                       alert(error.message || 'Upload failed')
                     }

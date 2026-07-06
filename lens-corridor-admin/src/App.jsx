@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 
 import AdminPanel from './components/AdminPanel'
 import Login from './components/Login'
@@ -155,14 +155,14 @@ const AppRoutes = () => {
 }
 
 const App = () => (
-  <BrowserRouter
+  <HashRouter
     future={{
       v7_relativeSplatPath: true,
       v7_startTransition: true,
     }}
   >
     <AppRoutes />
-  </BrowserRouter>
+  </HashRouter>
 )
 
 export default App

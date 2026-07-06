@@ -31,3 +31,22 @@ export const buildApiUrl = (path = '') => {
   const normalizedPath = path.startsWith('/') ? path : `/${path}`
   return `${apiBaseUrl}${normalizedPath}`
 }
+
+export const resolveMediaUrl = (path = '') => {
+  const trimmedPath = typeof path === 'string' ? path.trim() : ''
+
+  if (!trimmedPath) {
+    return ''
+  }
+
+  if (
+    /^https?:\/\//i.test(trimmedPath)
+    || trimmedPath.startsWith('//')
+    || trimmedPath.startsWith('data:')
+    || trimmedPath.startsWith('blob:')
+  ) {
+    return trimmedPath
+  }
+
+  return buildApiUrl(trimmedPath)
+}

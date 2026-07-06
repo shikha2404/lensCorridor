@@ -1758,7 +1758,7 @@ canvas {
 .form-wire {
   display: grid;
   gap: var(--space-4);
-  align-content: start;
+  align-content: center;
 }
 
 .form-wire > .field,
@@ -1766,7 +1766,7 @@ canvas {
 .field.split > div {
   display: grid;
   gap: 8px;
-  align-content: start;
+  align-content: center;
   min-width: 0;
 }
 

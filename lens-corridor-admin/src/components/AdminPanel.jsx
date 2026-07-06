@@ -265,6 +265,29 @@ const Screen = ({ active, id, children }) => (
   </section>
 )
 
+const VisibilityToggleButton = ({ visible, onToggle }) => (
+  <button
+    type="button"
+    aria-label={visible ? 'Hide value' : 'Show value'}
+    aria-pressed={visible}
+    className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-slate-500 transition-colors hover:text-slate-700"
+    onClick={onToggle}
+  >
+    {visible ? (
+      <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 3l18 18" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M10.58 10.58A2 2 0 0012 14a2 2 0 001.42-.58" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9.88 5.09A9.77 9.77 0 0112 4.8c4.68 0 8.61 3.02 10 7.2a11.8 11.8 0 01-4.04 5.34M6.61 6.62A11.77 11.77 0 002 12c1.39 4.18 5.32 7.2 10 7.2a9.8 9.8 0 004.22-.95" />
+      </svg>
+    ) : (
+      <svg aria-hidden="true" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M2 12c1.39-4.18 5.32-7.2 10-7.2s8.61 3.02 10 7.2c-1.39 4.18-5.32 7.2-10 7.2S3.39 16.18 2 12z" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 15a3 3 0 100-6 3 3 0 000 6z" />
+      </svg>
+    )}
+  </button>
+)
+
 const createEmployeeForm = () => ({
   id: '',
   salesmanId: '',
@@ -706,6 +729,7 @@ const AdminPanel = ({ user, onLogout }) => {
   const [employeeMode, setEmployeeMode] = useState('create')
   const [employeeSaving, setEmployeeSaving] = useState(false)
   const [employeeMessage, setEmployeeMessage] = useState('')
+  const [employeeSecretVisibility, setEmployeeSecretVisibility] = useState({ password: false, pin: false })
   const employeeMessageTone = /failed|error|invalid|required|at least/i.test(employeeMessage) ? 'error' : 'success'
   const [stores, setStores] = useState([])
   const [selectedStoreId, setSelectedStoreId] = useState('')
@@ -718,6 +742,13 @@ const AdminPanel = ({ user, onLogout }) => {
   const [toDate, setToDate] = useState(defaultToDateValue)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [mastersOpen, setMastersOpen] = useState(false)
+
+  const toggleEmployeeSecretVisibility = (field) => {
+    setEmployeeSecretVisibility((current) => ({
+      ...current,
+      [field]: !current[field],
+    }))
+  }
 
 
   const currentMaster = masterSections.find((section) => section.key === masterSection) || masterSections[0]
@@ -2836,25 +2867,37 @@ const AdminPanel = ({ user, onLogout }) => {
                       </div>
                       <div className="field">
                         <label>Password {employeeMode === 'edit' ? '(leave blank to keep current password)' : ''}</label>
-                        <input
-                          className="input filled"
-                          disabled={isReadOnlyUser}
-                          onChange={(event) => handleEmployeeFieldChange('password', event.target.value)}
-                          onFocus={handleEmployeeFieldFocus}
-                          type="password"
-                          value={employeeForm.password}
-                        />
+                        <div className="relative">
+                          <input
+                            className="input filled w-full pr-12"
+                            disabled={isReadOnlyUser}
+                            onChange={(event) => handleEmployeeFieldChange('password', event.target.value)}
+                            onFocus={handleEmployeeFieldFocus}
+                            type={employeeSecretVisibility.password ? 'text' : 'password'}
+                            value={employeeForm.password}
+                          />
+                          <VisibilityToggleButton
+                            visible={employeeSecretVisibility.password}
+                            onToggle={() => toggleEmployeeSecretVisibility('password')}
+                          />
+                        </div>
                       </div>
                       <div className="field">
                         <label>PIN {employeeMode === 'edit' ? '(leave blank to keep current PIN)' : ''}</label>
-                        <input
-                          className="input filled"
-                          disabled={isReadOnlyUser}
-                          onChange={(event) => handleEmployeeFieldChange('pin', event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                          onFocus={handleEmployeeFieldFocus}
-                          type="password"
-                          value={employeeForm.pin}
-                        />
+                        <div className="relative">
+                          <input
+                            className="input filled w-full pr-12"
+                            disabled={isReadOnlyUser}
+                            onChange={(event) => handleEmployeeFieldChange('pin', event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                            onFocus={handleEmployeeFieldFocus}
+                            type={employeeSecretVisibility.pin ? 'text' : 'password'}
+                            value={employeeForm.pin}
+                          />
+                          <VisibilityToggleButton
+                            visible={employeeSecretVisibility.pin}
+                            onToggle={() => toggleEmployeeSecretVisibility('pin')}
+                          />
+                        </div>
                       </div>
                     </div>
 
