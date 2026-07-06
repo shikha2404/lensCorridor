@@ -783,6 +783,7 @@ const AdminPanel = ({ user, onLogout }) => {
   const [customersLoading, setCustomersLoading] = useState(false)
   const [customersError, setCustomersError] = useState('')
   const [customerSearch, setCustomerSearch] = useState('')
+  const [customerPage, setCustomerPage] = useState(1)
   const [selectedCustomerId, setSelectedCustomerId] = useState('')
 
   useEffect(() => {
@@ -875,13 +876,25 @@ const AdminPanel = ({ user, onLogout }) => {
       || customer.id?.toLowerCase().includes(search)
     ))
   }, [customerSearch, customers])
+  const customerPageCount = Math.max(1, Math.ceil(filteredCustomers.length / ORDER_PAGE_SIZE))
+  const safeCustomerPage = Math.min(customerPage, customerPageCount)
+  const paginatedCustomers = useMemo(() => {
+    const startIndex = (safeCustomerPage - 1) * ORDER_PAGE_SIZE
+    return filteredCustomers.slice(startIndex, startIndex + ORDER_PAGE_SIZE)
+  }, [filteredCustomers, safeCustomerPage])
+  const customerPaginationItems = useMemo(
+    () => buildPaginationItems(safeCustomerPage, customerPageCount),
+    [safeCustomerPage, customerPageCount]
+  )
   const selectedCustomer = useMemo(
-    () => filteredCustomers.find((item) => item.id === selectedCustomerId)
+    () => paginatedCustomers.find((item) => item.id === selectedCustomerId)
+      || filteredCustomers.find((item) => item.id === selectedCustomerId)
       || customers.find((item) => item.id === selectedCustomerId)
+      || paginatedCustomers[0]
       || filteredCustomers[0]
       || customers[0]
       || null,
-    [customers, filteredCustomers, selectedCustomerId]
+    [customers, filteredCustomers, paginatedCustomers, selectedCustomerId]
   )
   const selectedOrderStore = useMemo(
     () => stores.find((store) => store.id === orderStoreFilter) || null,
@@ -1868,6 +1881,22 @@ const AdminPanel = ({ user, onLogout }) => {
       setOrderPage(orderPageCount)
     }
   }, [orderPage, orderPageCount])
+
+  useEffect(() => {
+    setCustomerPage(1)
+  }, [customerSearch])
+
+  useEffect(() => {
+    if (customerPage > customerPageCount) {
+      setCustomerPage(customerPageCount)
+    }
+  }, [customerPage, customerPageCount])
+
+  useEffect(() => {
+    setSelectedCustomerId((current) => (
+      paginatedCustomers.some((item) => item.id === current) ? current : (paginatedCustomers[0]?.id || '')
+    ))
+  }, [paginatedCustomers])
 
   useEffect(() => {
     setSelectedAppOrderId((current) => (
@@ -2970,6 +2999,7 @@ const AdminPanel = ({ user, onLogout }) => {
                     </div>
                     <div className="filter-pills">
                       <span className="pill">{filteredCustomers.length} Customers</span>
+                      <span className="pill">{customerPageCount} Page{customerPageCount === 1 ? '' : 's'}</span>
                       <span className="pill">Mobile App</span>
                     </div>
                   </div>
@@ -3013,7 +3043,7 @@ const AdminPanel = ({ user, onLogout }) => {
                             <td>-</td>
                           </tr>
                         ) : null}
-                        {!customersLoading && !customersError && filteredCustomers.map((customer) => (
+                        {!customersLoading && !customersError && paginatedCustomers.map((customer) => (
                           <tr
                             className={`orders-data-row ${selectedCustomer?.id === customer.id ? 'active-card' : ''}`}
                             key={customer.id}
@@ -3037,6 +3067,56 @@ const AdminPanel = ({ user, onLogout }) => {
                       </tbody>
                     </table>
                   </div>
+                  {!customersLoading && !customersError && filteredCustomers.length > 0 ? (
+                    <div className="pagination-shell">
+                      <div className="pagination-summary">
+                        <strong>
+                          Showing {((safeCustomerPage - 1) * ORDER_PAGE_SIZE) + 1}
+                          -
+                          {Math.min(safeCustomerPage * ORDER_PAGE_SIZE, filteredCustomers.length)}
+                        </strong>
+                        <small>
+                          {filteredCustomers.length} customer{filteredCustomers.length === 1 ? '' : 's'} across {customerPageCount} page{customerPageCount === 1 ? '' : 's'}
+                        </small>
+                      </div>
+                      <div className="pagination-controls">
+                        <button
+                          className="pagination-nav"
+                          disabled={safeCustomerPage === 1}
+                          onClick={() => setCustomerPage((current) => Math.max(1, current - 1))}
+                          type="button"
+                        >
+                          Prev
+                        </button>
+                        <div className="pagination-track">
+                          {customerPaginationItems.map((item) => {
+                            if (typeof item === 'string') {
+                              return <span className="pagination-ellipsis" key={item}>...</span>
+                            }
+
+                            return (
+                              <button
+                                className={`pagination-chip ${item === safeCustomerPage ? 'active' : ''}`}
+                                key={item}
+                                onClick={() => setCustomerPage(item)}
+                                type="button"
+                              >
+                                {item}
+                              </button>
+                            )
+                          })}
+                        </div>
+                        <button
+                          className="pagination-nav pagination-nav--next"
+                          disabled={safeCustomerPage === customerPageCount}
+                          onClick={() => setCustomerPage((current) => Math.min(customerPageCount, current + 1))}
+                          type="button"
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
                 </section>
 
                 <section className="panel detail-panel">
@@ -3712,86 +3792,83 @@ const AdminPanel = ({ user, onLogout }) => {
                       <h4>Return and exchange requests</h4>
                     </div>
                   </div>
-                  <div className="orders-table-shell">
-                    <table className="orders-table listing-table listing-table--five">
-                      <thead>
-                        <tr>
-                          <th>Request</th>
-                          <th>Order</th>
-                          <th>Customer / Store</th>
-                          <th>Reason</th>
-                          <th>Settlement / Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {returnRequestsLoading ? (
-                          <tr>
-                            <td colSpan="5">
-                              <strong className="table-cell-primary">Loading return requests...</strong>
-                            </td>
-                          </tr>
-                        ) : null}
-                        {!returnRequestsLoading && returnRequestsError ? (
-                          <tr>
-                            <td colSpan="4">
-                              <strong className="table-cell-primary">{returnRequestsError}</strong>
-                              <small className="table-cell-secondary">We could not load return orders right now.</small>
-                            </td>
-                            <td><StatusBadge tone="warning">Error</StatusBadge></td>
-                          </tr>
-                        ) : null}
-                        {!returnRequestsLoading && !returnRequestsError && returnRequests.length === 0 ? (
-                          <tr>
-                            <td colSpan="4">
-                              <strong className="table-cell-primary">No return or exchange requests yet</strong>
-                              <small className="table-cell-secondary">Requests will appear here once they are created from the app.</small>
-                            </td>
-                            <td><StatusBadge tone="neutral">Empty</StatusBadge></td>
-                          </tr>
-                        ) : null}
-                        {!returnRequestsLoading && !returnRequestsError && returnRequests.map((request) => (
-                          <tr className="orders-data-row" key={request.id}>
-                            <td>
-                              <strong className="table-cell-primary">{request.id.slice(-8).toUpperCase()}</strong>
-                              <small className="table-cell-secondary">{formatOrderDate(request.createdAt)}</small>
-                            </td>
-                            <td>
-                              <strong className="table-cell-primary">{request.orderNumber || '-'}</strong>
-                              <small className="table-cell-secondary">
-                                {[
-                                  request.orderDate || formatOrderDate(request.orderCreatedAt),
-                                  `${request.itemCount} item${request.itemCount === 1 ? '' : 's'}`,
-                                ].filter(Boolean).join(' | ')}
-                              </small>
-                            </td>
-                            <td>
-                              <strong className="table-cell-primary">{request.customerName || 'Customer'}</strong>
-                              <small className="table-cell-secondary">
-                                {`${request.type === 'exchange' ? 'Exchange' : 'Return'} | ${request.storeName || 'Store not assigned'}`}
-                              </small>
-                            </td>
-                            <td>
-                              <strong className="table-cell-primary">{request.reason || '-'}</strong>
-                              <small className="table-cell-secondary">{request.customerPhone || 'Phone not available'}</small>
-                            </td>
-                            <td>
-                              <strong className="table-cell-primary">
-                                {`${request.settlementType === 'collect' ? 'Collect' : request.settlementType === 'refund' ? 'Refund' : 'Even'} | ${formatCurrency(request.settlementAmount ?? request.totalRefundAmount)}`}
-                              </strong>
-                              <small className="table-cell-secondary">
-                                <StatusBadge tone={getStatusTone(request.status)}>{request.status}</StatusBadge>
-                              </small>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                  <div className="request-list">
+                    {returnRequestsLoading ? (
+                      <div className="empty-state">
+                        <strong>Loading return requests...</strong>
+                        <small>Please wait while we fetch the latest requests.</small>
+                      </div>
+                    ) : null}
+                    {!returnRequestsLoading && returnRequestsError ? (
+                      <div className="empty-state">
+                        <strong>{returnRequestsError}</strong>
+                        <small>We could not load return orders right now.</small>
+                      </div>
+                    ) : null}
+                    {!returnRequestsLoading && !returnRequestsError && returnRequests.length === 0 ? (
+                      <div className="empty-state">
+                        <strong>No return or exchange requests yet</strong>
+                        <small>Requests will appear here once they are created from the app.</small>
+                      </div>
+                    ) : null}
+                    {!returnRequestsLoading && !returnRequestsError && returnRequests.map((request) => (
+                      <article className="request-card" key={request.id}>
+                        <div className="request-card__header">
+                          <div>
+                            <p className="request-card__eyebrow">{request.type === 'exchange' ? 'Exchange' : 'Return'}</p>
+                            <h5>{request.customerName || 'Customer'}</h5>
+                          </div>
+                          <StatusBadge tone={getStatusTone(request.status)}>{request.status}</StatusBadge>
+                        </div>
+                        <div className="request-card__meta">
+                          <div>
+                            <span>Request ID</span>
+                            <strong>{request.id.slice(-8).toUpperCase()}</strong>
+                          </div>
+                          <div>
+                            <span>Order</span>
+                            <strong>{request.orderNumber || '-'}</strong>
+                          </div>
+                          <div>
+                            <span>Date</span>
+                            <strong>{formatOrderDate(request.createdAt)}</strong>
+                          </div>
+                          <div>
+                            <span>Store</span>
+                            <strong>{request.storeName || 'Store not assigned'}</strong>
+                          </div>
+                        </div>
+                        <div className="request-card__body">
+                          <div className="request-card__detail">
+                            <span>Reason</span>
+                            <strong>{request.reason || '-'}</strong>
+                            <small>{request.customerPhone || 'Phone not available'}</small>
+                          </div>
+                          <div className="request-card__detail">
+                            <span>Settlement</span>
+                            <strong>
+                              {request.settlementType === 'collect'
+                                ? 'Collect'
+                                : request.settlementType === 'refund'
+                                  ? 'Refund'
+                                  : 'Even'}
+                            </strong>
+                            <small>{formatCurrency(request.settlementAmount ?? request.totalRefundAmount)}</small>
+                          </div>
+                          <div className="request-card__detail">
+                            <span>Items</span>
+                            <strong>{request.itemCount} item{request.itemCount === 1 ? '' : 's'}</strong>
+                            <small>{request.orderDate || formatOrderDate(request.orderCreatedAt)}</small>
+                          </div>
+                        </div>
+                      </article>
+                    ))}
                   </div>
                 </section>
 
                 <section className="panel detail-panel">
                   <p className="eyebrow">Request analytics</p>
-                  <h4>Current request snapshot</h4>
+                  <h4>Quick summary</h4>
                   <div className="mini-grid">
                     <MiniCard label="Requested" value={String(returnSummary.requested)} />
                     <MiniCard label="Approved" value={String(returnSummary.approved)} />
@@ -3806,6 +3883,10 @@ const AdminPanel = ({ user, onLogout }) => {
                     <div className="task-item">
                       <strong>Total requests</strong>
                       <small>{returnRequests.length} request{returnRequests.length === 1 ? '' : 's'}</small>
+                    </div>
+                    <div className="task-item">
+                      <strong>How to read this</strong>
+                      <small>Each card shows who requested it, why, the order reference, and whether you need to refund, collect, or settle evenly.</small>
                     </div>
                   </div>
                 </section>

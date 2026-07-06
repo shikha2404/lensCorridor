@@ -1,5 +1,13 @@
 const FrameShape = require('../models/FrameShape')
 
+const buildInlineImageDataUrl = (file) => {
+    if (!file?.buffer || !file?.mimetype) {
+        return ''
+    }
+
+    return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`
+}
+
 const sanitizeFrameShape = (doc) => ({
     id: doc._id,
     shape: doc.shape,
@@ -86,9 +94,13 @@ const uploadFrameShapeImage = async (req, res) => {
 
         const { imageAlt } = req.body || {}
 
-        // Save relative path so it works behind static serving (see app static mount)
-        // Update if your server serves uploads differently.
-        const imagePath = `/uploads/frame-shapes/${file.filename}`
+        // Store the uploaded image inline so local and deployed environments
+        // can render the same record even when they do not share a filesystem.
+        const imagePath = buildInlineImageDataUrl(file)
+
+        if (!imagePath) {
+            return res.status(400).json({ error: 'Unable to process uploaded image' })
+        }
 
         const updated = await FrameShape.findByIdAndUpdate(
             id,
