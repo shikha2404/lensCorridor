@@ -15,6 +15,9 @@ import { useResponsiveMetrics } from '@/lib/responsive';
 const logoImage = require('@/assets/images/lens-corridor-logo.png');
 const splashBackground = require('@/assets/images/splash-background.png');
 
+let latestStoresSnapshot: StoreOption[] = [];
+const latestSalespeopleByStoreId: Record<string, Salesperson[]> = {};
+
 export default function SplashScreen() {
   const { user, loading } = useAuth();
   const { updateDraft } = useOrderFlow();
@@ -23,7 +26,7 @@ export default function SplashScreen() {
   const isTablet = viewport.isTablet;
   const logoWidth = useMemo(() => Math.min(width * 0.58, isTablet ? 320 : 220), [width, isTablet]);
   const logoHeight = logoWidth * 0.53;
-  const [stores, setStores] = useState<StoreOption[]>([]);
+  const [stores, setStores] = useState<StoreOption[]>(latestStoresSnapshot);
   const [selectedStore, setSelectedStore] = useState<StoreOption | null>(null);
   const [salespeople, setSalespeople] = useState<Salesperson[]>([]);
   const [selectedSalesperson, setSelectedSalesperson] = useState<Salesperson | null>(null);
@@ -42,9 +45,16 @@ export default function SplashScreen() {
   const controlsWidth = isTablet
     ? Math.min(viewport.contentMaxWidth, viewport.isTabletLandscape ? width * 0.52 : width * 0.68)
     : Math.min(width * 0.9, 420);
+  const hasStoreError = selectionError === 'Please select a store first.'
+    || selectionError === 'Please select both a store and a salesman before continuing.';
+  const hasSalespersonError = selectionError === 'Please select both a store and a salesman before continuing.';
+  const hasPinError = selectionError === 'Please enter staff PIN.' || selectionError === 'Invalid PIN.';
 
   useEffect(() => {
-    fetchStores().then(setStores);
+    fetchStores().then((items) => {
+      latestStoresSnapshot = items;
+      setStores(items);
+    });
   }, []);
 
   useEffect(() => {
@@ -55,10 +65,16 @@ export default function SplashScreen() {
       return;
     }
 
+    setSelectedSalesperson(null);
+    setStaffPin('');
+
+    if (latestSalespeopleByStoreId[selectedStore.id]?.length) {
+      setSalespeople(latestSalespeopleByStoreId[selectedStore.id]);
+    }
+
     fetchSalespeople(selectedStore.id).then((items) => {
+      latestSalespeopleByStoreId[selectedStore.id] = items;
       setSalespeople(items);
-      setSelectedSalesperson(null);
-      setStaffPin('');
     });
   }, [selectedStore]);
 
@@ -192,7 +208,7 @@ export default function SplashScreen() {
           ]}>
             <View style={[styles.dropdownShell, storeDropdownOpen && styles.dropdownShellRaised]}>
               <TouchableOpacity
-                style={styles.dropdown}
+                style={[styles.dropdown, hasStoreError && styles.dropdownError]}
                 onPress={() => {
                   setStoreDropdownOpen(!storeDropdownOpen);
                   setSalespersonDropdownOpen(false);
@@ -235,7 +251,7 @@ export default function SplashScreen() {
 
             <View style={[styles.dropdownShell, salespersonDropdownOpen && styles.dropdownShellRaised, styles.secondaryDropdown]}>
               <TouchableOpacity
-                style={styles.dropdown}
+                style={[styles.dropdown, hasSalespersonError && styles.dropdownError]}
                 onPress={() => {
                   if (!selectedStore) {
                     setSelectionError('Please select a store first.');
@@ -287,7 +303,7 @@ export default function SplashScreen() {
               )}
             </View>
 
-            <View style={[styles.pinShell, styles.secondaryDropdown]}>
+            <View style={[styles.pinShell, styles.secondaryDropdown, hasPinError && styles.pinShellError]}>
               <TextInput
                 value={staffPin}
                 onChangeText={(value) => {
@@ -411,6 +427,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     ...Shadow.sm,
   },
+  dropdownError: {
+    borderWidth: 1,
+    borderColor: '#E5484D',
+    backgroundColor: '#FFF5F5',
+  },
   secondaryDropdown: {
     marginTop: Spacing.sm,
   },
@@ -436,6 +457,11 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 8,
     ...Shadow.sm,
+  },
+  pinShellError: {
+    borderWidth: 1,
+    borderColor: '#E5484D',
+    backgroundColor: '#FFF5F5',
   },
   pinLabel: {
     fontSize: FontSize.sm,

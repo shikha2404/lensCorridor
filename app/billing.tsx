@@ -308,8 +308,8 @@ export default function BillingScreen() {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
     >
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.8}>
-          <ArrowLeft size={20} color="#1C1D21" />
+        <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={() => router.back()} activeOpacity={0.8}>
+          <ArrowLeft size={isTablet ? 24 : 20} color="#1C1D21" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Cart (1 item)</Text>
       </View>
@@ -1078,6 +1078,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
+  },
+  backButtonTablet: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#F5F7FB',
   },
   headerTitle: {
     fontSize: 18,

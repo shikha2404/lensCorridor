@@ -346,6 +346,7 @@ export interface EyeTestRecord extends EyeTestPayload {
 
 const DEFAULT_CACHE_TTL_MS = 30 * 1000;
 const SEARCH_CACHE_TTL_MS = 10 * 1000;
+const ORDER_LIST_CACHE_TTL_MS = 60 * 1000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 12 * 1000;
 const MUTATION_REQUEST_TIMEOUT_MS = 20 * 1000;
 const RENDER_API_BASE_URL = 'https://lenscorridor-api.onrender.com';
@@ -375,6 +376,10 @@ function getApiBaseUrl() {
 function resolveApiAssetUrl(path?: string) {
   if (!path) {
     return '';
+  }
+
+  if (/^data:image\//i.test(path)) {
+    return path;
   }
 
   if (/^https?:\/\//i.test(path)) {
@@ -529,6 +534,21 @@ function syncCachedOrderRecord(updatedOrder: OrderPlacementRecord) {
       },
     });
   }
+}
+
+function primeOrderRecordCache(orders: OrderPlacementRecord[]) {
+  for (const order of orders) {
+    responseCache.set(`order:${order.id}`, {
+      value: { data: order },
+      expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+    });
+  }
+}
+
+function sortOrdersByNewest(orders: OrderPlacementRecord[]) {
+  return [...orders].sort((left, right) => (
+    new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+  ));
 }
 
 function notifyOrderPlacementUpdated(order: OrderPlacementRecord) {
@@ -923,10 +943,12 @@ export async function fetchOrderPlacements(input?: {
     undefined,
     {
       cacheKey: `orders:${url.toString()}`,
-      ttlMs: normalizedSearch || normalizedPhone || normalizedOrderNumber ? SEARCH_CACHE_TTL_MS : DEFAULT_CACHE_TTL_MS,
+      ttlMs: normalizedSearch || normalizedPhone || normalizedOrderNumber ? SEARCH_CACHE_TTL_MS : ORDER_LIST_CACHE_TTL_MS,
     }
   );
-  return result.data ?? [];
+  const orders = sortOrdersByNewest(result.data ?? []);
+  primeOrderRecordCache(orders);
+  return orders;
 }
 
 export async function fetchOrderPlacementById(

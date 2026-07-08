@@ -50,6 +50,7 @@ const MasterSectionPage = ({
   const isLensCategoryMaster = currentMaster.key === 'lens-category'
   const itemsPerPage = 8
   const [page, setPage] = useState(1)
+  const [selectedPowerTypeFilter, setSelectedPowerTypeFilter] = useState('all')
   const [draftPowerTypeIds, setDraftPowerTypeIds] = useState([])
   const [lensCategorySaving, setLensCategorySaving] = useState(false)
   const [lensCategoryForm, setLensCategoryForm] = useState({
@@ -66,6 +67,26 @@ const MasterSectionPage = ({
   useEffect(() => {
     setPage(1)
   }, [currentMaster.key])
+
+  useEffect(() => {
+    if (!isLensCategoryMaster) {
+      setSelectedPowerTypeFilter('all')
+    }
+  }, [isLensCategoryMaster])
+
+  const filteredLensCategoryItems = useMemo(() => {
+    if (!isLensCategoryMaster || selectedPowerTypeFilter === 'all') {
+      return normalizedMasterItems
+    }
+
+    return normalizedMasterItems.filter((item) => {
+      const mappedPowerTypeIds = Array.isArray(item?.powertype_id)
+        ? item.powertype_id.map((powerType) => powerType?._id || powerType?.id || powerType).filter(Boolean)
+        : []
+
+      return mappedPowerTypeIds.includes(selectedPowerTypeFilter)
+    })
+  }, [isLensCategoryMaster, normalizedMasterItems, selectedPowerTypeFilter])
 
   useEffect(() => {
     if (!isLensCategoryMaster) {
@@ -101,7 +122,7 @@ const MasterSectionPage = ({
   }, [isLensCategoryMaster, selectedMaster, selectedMasterIndex])
 
   const totalPages = isLensCategoryMaster
-    ? Math.max(1, Math.ceil(normalizedMasterItems.length / itemsPerPage))
+    ? Math.max(1, Math.ceil(filteredLensCategoryItems.length / itemsPerPage))
     : 1
 
   const paginatedItems = useMemo(() => {
@@ -110,10 +131,10 @@ const MasterSectionPage = ({
     }
 
     const start = (page - 1) * itemsPerPage
-    return normalizedMasterItems
+    return filteredLensCategoryItems
       .slice(start, start + itemsPerPage)
-      .map((item, index) => ({ item, absoluteIndex: start + index }))
-  }, [isLensCategoryMaster, normalizedMasterItems, page])
+      .map((item) => ({ item, absoluteIndex: normalizedMasterItems.indexOf(item) }))
+  }, [filteredLensCategoryItems, isLensCategoryMaster, normalizedMasterItems, page])
 
   const paginationItems = useMemo(
     () => buildPaginationItems(page, totalPages),
@@ -125,12 +146,38 @@ const MasterSectionPage = ({
       return
     }
 
+    setPage(1)
+  }, [isLensCategoryMaster, selectedPowerTypeFilter])
+
+  useEffect(() => {
+    if (!isLensCategoryMaster) {
+      return
+    }
+
+    const selectedItemVisible = filteredLensCategoryItems.some((item, index) => {
+      const absoluteIndex = normalizedMasterItems.indexOf(item)
+      return absoluteIndex === selectedMasterIndex
+    })
+
+    if (!selectedItemVisible && filteredLensCategoryItems.length > 0) {
+      setSelectedMasterIndex(normalizedMasterItems.indexOf(filteredLensCategoryItems[0]))
+    }
+  }, [filteredLensCategoryItems, isLensCategoryMaster, normalizedMasterItems, selectedMasterIndex, setSelectedMasterIndex])
+
+  useEffect(() => {
+    if (!isLensCategoryMaster) {
+      return
+    }
+
     const start = (page - 1) * itemsPerPage
     const end = start + itemsPerPage - 1
-    if (selectedMasterIndex < start || selectedMasterIndex > end) {
-      setSelectedMasterIndex(start)
+    const nextPageItems = filteredLensCategoryItems.slice(start, start + itemsPerPage)
+    const pageIndexes = nextPageItems.map((item) => normalizedMasterItems.indexOf(item))
+
+    if (!pageIndexes.includes(selectedMasterIndex) && pageIndexes.length > 0) {
+      setSelectedMasterIndex(pageIndexes[0])
     }
-  }, [isLensCategoryMaster, page, selectedMasterIndex, setSelectedMasterIndex])
+  }, [filteredLensCategoryItems, isLensCategoryMaster, normalizedMasterItems, page, selectedMasterIndex, setSelectedMasterIndex])
 
   const handleLensCategoryUpdate = async () => {
     if (isReadOnlyUser) {
@@ -421,7 +468,29 @@ const MasterSectionPage = ({
           </div>
           <div className="mini-grid" style={{ marginBottom: '14px' }}>
             <MiniCard label="Listing" value={currentMaster.col1} />
-            <MiniCard label="Records" value={masterLoading ? 'Loading...' : masterCountLabel} />
+            <MiniCard
+              label="Records"
+              value={masterLoading ? 'Loading...' : `${filteredLensCategoryItems.length} record${filteredLensCategoryItems.length === 1 ? '' : 's'}`}
+            />
+          </div>
+          <div className="master-filter-bar">
+            <div className="master-filter-control">
+              <label htmlFor="lens-category-power-type-filter">Filter by power type</label>
+              <select
+                id="lens-category-power-type-filter"
+                className="input filled"
+                value={selectedPowerTypeFilter}
+                onChange={(event) => setSelectedPowerTypeFilter(event.target.value)}
+                disabled={masterLoading || powerTypesLoading}
+              >
+                <option value="all">All Power Types</option>
+                {(powerTypes || []).map((powerType) => (
+                  <option key={powerType._id} value={powerType._id}>
+                    {powerType.name}{powerType.tag ? ` (${powerType.tag})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
           <div className="orders-table-shell">
             <table className="orders-table listing-table listing-table--five">
@@ -453,10 +522,10 @@ const MasterSectionPage = ({
                     <td><span className="table-action-pill">Retry</span></td>
                   </tr>
                 ) : null}
-                {!masterLoading && !masterError && normalizedMasterItems.length === 0 ? (
+                {!masterLoading && !masterError && filteredLensCategoryItems.length === 0 ? (
                   <tr>
                     <td><strong className="table-cell-primary">No records</strong></td>
-                    <td><span className="table-cell-secondary">No items found for this master section</span></td>
+                    <td><span className="table-cell-secondary">No lens categories found for the selected power type</span></td>
                     <td>-</td>
                     <td><StatusBadge tone="neutral">Empty</StatusBadge></td>
                     <td><span className="table-action-pill">Waiting</span></td>
@@ -501,15 +570,15 @@ const MasterSectionPage = ({
               </tbody>
             </table>
           </div>
-          {normalizedMasterItems.length > itemsPerPage ? (
+          {filteredLensCategoryItems.length > itemsPerPage ? (
             <div className="pagination-shell pagination-shell--masters">
               <div className="pagination-summary">
                 <strong>
                   Showing {(page - 1) * itemsPerPage + 1}
                   {' '}-{' '}
-                  {Math.min(page * itemsPerPage, normalizedMasterItems.length)}
+                  {Math.min(page * itemsPerPage, filteredLensCategoryItems.length)}
                 </strong>
-                <small>of {normalizedMasterItems.length} records</small>
+                <small>of {filteredLensCategoryItems.length} records</small>
               </div>
               <div className="pagination-controls">
                 <button

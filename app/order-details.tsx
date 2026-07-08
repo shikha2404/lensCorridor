@@ -117,6 +117,7 @@ export default function OrderDetailsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [imagePreviewOpen, setImagePreviewOpen] = useState(false);
   const [collectionAmount, setCollectionAmount] = useState('');
   const [collectionMode, setCollectionMode] = useState<PaymentMode>('Cash');
   const [updatingPayment, setUpdatingPayment] = useState(false);
@@ -131,19 +132,29 @@ export default function OrderDetailsScreen() {
 
     let active = true;
 
-    fetchOrderPlacementById(orderId, { bypassCache: true })
+    fetchOrderPlacementById(orderId)
       .then((item) => {
-        if (active) {
-          setOrder(item);
+        if (!active) {
+          return;
         }
+
+        setOrder(item);
+        setLoading(false);
+        setError('');
+
+        fetchOrderPlacementById(orderId, { bypassCache: true })
+          .then((freshItem) => {
+            if (active) {
+              setOrder(freshItem);
+            }
+          })
+          .catch(() => {
+            // Keep cached details on screen if the background refresh fails.
+          });
       })
       .catch(() => {
         if (active) {
           setError('Unable to load order details right now.');
-        }
-      })
-      .finally(() => {
-        if (active) {
           setLoading(false);
         }
       });
@@ -339,7 +350,7 @@ export default function OrderDetailsScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={() => router.back()} activeOpacity={0.86}>
-          <ArrowLeft size={18} color="#1C1D21" />
+          <ArrowLeft size={isTablet ? 24 : 18} color="#1C1D21" />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, isTablet && styles.headerTitleTablet]}>Order Details</Text>
       </View>
@@ -369,13 +380,18 @@ export default function OrderDetailsScreen() {
           </View>
 
           <View style={[styles.productBlock, isTablet && styles.productBlockTablet]}>
-            <View style={[styles.productImageShell, isTablet && styles.productImageShellTablet]}>
+            <TouchableOpacity
+              style={[styles.productImageShell, isTablet && styles.productImageShellTablet]}
+              activeOpacity={frameImage ? 0.9 : 1}
+              disabled={!frameImage}
+              onPress={() => setImagePreviewOpen(true)}
+            >
               {frameImage ? (
                 <Image source={{ uri: frameImage }} resizeMode="contain" style={styles.productImage} />
               ) : (
                 <View style={[styles.imageFallback, isTablet && styles.imageFallbackTablet]} />
               )}
-            </View>
+            </TouchableOpacity>
 
             <View style={styles.productInfo}>
               <Text style={[styles.productTitle, isTablet && styles.productTitleTablet]}>Lenscorridor frame</Text>
@@ -539,6 +555,31 @@ export default function OrderDetailsScreen() {
           </TouchableOpacity>
         ) : null}
       </ScrollView>
+
+      <Modal
+        visible={imagePreviewOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setImagePreviewOpen(false)}
+      >
+        <View style={styles.imagePreviewOverlay}>
+          <TouchableOpacity
+            style={styles.imagePreviewClose}
+            activeOpacity={0.86}
+            onPress={() => setImagePreviewOpen(false)}
+          >
+            <X size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+
+          {frameImage ? (
+            <Image
+              source={{ uri: frameImage }}
+              resizeMode="contain"
+              style={[styles.imagePreview, isTablet && styles.imagePreviewTablet]}
+            />
+          ) : null}
+        </View>
+      </Modal>
 
       <Modal
         visible={paymentModalOpen}
@@ -1089,8 +1130,10 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   backButtonTablet: {
-    width: 38,
-    height: 38,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#F5F7FB',
     marginRight: 14,
   },
   headerTitleTablet: {
@@ -1209,5 +1252,33 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  imagePreviewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.82)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+  },
+  imagePreviewClose: {
+    position: 'absolute',
+    top: Platform.OS === 'ios' ? 54 : 20,
+    right: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  imagePreview: {
+    width: '100%',
+    height: '100%',
+  },
+  imagePreviewTablet: {
+    width: '92%',
+    height: '92%',
   },
 });

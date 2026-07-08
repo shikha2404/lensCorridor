@@ -11,7 +11,6 @@ import {
   TextInput,
   TouchableOpacity,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { History, Phone, Search } from 'lucide-react-native';
@@ -20,20 +19,61 @@ import {
   subscribeOrderPlacementUpdates,
   type OrderPlacementRecord,
 } from '@/lib/api';
-import { Colors, FontSize, Radius, Shadow, Spacing } from '@/lib/theme';
+import { Colors, Shadow } from '@/lib/theme';
 import { useTabScreenBottomSpace } from '@/lib/tabBar';
 import { scaleForTablet } from '@/lib/tabletTypography';
 import { useResponsiveMetrics } from '@/lib/responsive';
 
 let latestOrdersSnapshot: OrderPlacementRecord[] = [];
+let hasHydratedFullOrdersSnapshot = false;
+
+function parseFilterDateInput(value: string) {
+  const normalized = value.trim();
+
+  if (!normalized) {
+    return null;
+  }
+
+  let match = normalized.match(/^(\d{4})[-/](\d{2})[-/](\d{2})$/);
+  if (match) {
+    const [, year, month, day] = match;
+    const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  match = normalized.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
+  if (match) {
+    const [, day, month, year] = match;
+    const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  return null;
+}
+
+function getStartOfDay(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+function getEndOfDay(date: Date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999).getTime();
+}
+
+function isSameDay(left: Date, right: Date) {
+  return (
+    left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth()
+    && left.getDate() === right.getDate()
+  );
+}
 
 export default function OrdersScreen() {
-  const { width, height } = useWindowDimensions();
   const viewport = useResponsiveMetrics();
   const isTablet = viewport.isTablet;
   const isLandscape = viewport.isLandscape;
   const bottomSafeSpace = useTabScreenBottomSpace(isTablet ? (isLandscape ? 28 : 32) : 20);
   const pageSize = viewport.isTabletLandscape ? 6 : isTablet ? 4 : 6;
+  const initialLoadLimit = viewport.isTabletLandscape ? 12 : isTablet ? 8 : 6;
   const headerIconSize = isTablet ? scaleForTablet(14, 18, 20) : 14;
   const searchIconSize = isTablet ? scaleForTablet(14, 18, 20) : 14;
   const [orders, setOrders] = useState<OrderPlacementRecord[]>(latestOrdersSnapshot);
@@ -44,9 +84,13 @@ export default function OrdersScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [selectedDate, setSelectedDate] = useState('');
+  const [rangeFromDate, setRangeFromDate] = useState('');
+  const [rangeToDate, setRangeToDate] = useState('');
 
   const loadOrders = useCallback((showLoader: boolean) => {
     let active = true;
+    const hasFullSnapshot = hasHydratedFullOrdersSnapshot && latestOrdersSnapshot.length > initialLoadLimit;
 
     if (showLoader) {
       setLoading(true);
@@ -55,14 +99,46 @@ export default function OrdersScreen() {
     }
     setError('');
 
-    fetchOrderPlacements()
+    const primaryRequest = hasFullSnapshot
+      ? fetchOrderPlacements()
+      : fetchOrderPlacements({ limit: initialLoadLimit });
+
+    primaryRequest
       .then((items) => {
         if (!active) {
           return;
         }
 
+        if (hasFullSnapshot) {
+          hasHydratedFullOrdersSnapshot = true;
+          latestOrdersSnapshot = items;
+          setOrders(items);
+          return;
+        }
+
         latestOrdersSnapshot = items;
         setOrders(items);
+
+        if (items.length < initialLoadLimit) {
+          hasHydratedFullOrdersSnapshot = true;
+          return;
+        }
+
+        fetchOrderPlacements()
+          .then((allItems) => {
+            if (!active) {
+              return;
+            }
+
+            hasHydratedFullOrdersSnapshot = true;
+            latestOrdersSnapshot = allItems;
+            setOrders(allItems);
+          })
+          .catch(() => {
+            if (active) {
+              hasHydratedFullOrdersSnapshot = false;
+            }
+          });
       })
       .catch(() => {
         if (active) {
@@ -79,7 +155,7 @@ export default function OrdersScreen() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialLoadLimit]);
 
   useFocusEffect(
     useCallback(() => {
@@ -110,6 +186,23 @@ export default function OrdersScreen() {
 
     if ((!isPhoneQuery && trimmedQuery.length < 2) || (isPhoneQuery && normalizedPhone.length < 3)) {
       setSuggestions([]);
+      setSearching(false);
+      return;
+    }
+
+    if (hasHydratedFullOrdersSnapshot && latestOrdersSnapshot.length > 0) {
+      const localSuggestions = latestOrdersSnapshot
+        .filter((item) => (
+          isPhoneQuery
+            ? item.customer.phone.replace(/\D/g, '').includes(normalizedPhone)
+            : (
+              item.customer.name.toLowerCase().includes(trimmedQuery.toLowerCase())
+              || item.orderNumber.toLowerCase().includes(trimmedQuery.toLowerCase())
+            )
+        ))
+        .slice(0, 6);
+
+      setSuggestions(localSuggestions);
       setSearching(false);
       return;
     }
@@ -149,22 +242,45 @@ export default function OrdersScreen() {
     const trimmedQuery = searchValue.trim().toLowerCase();
     const normalizedPhone = searchValue.replace(/\D/g, '').slice(-10);
     const isPhoneQuery = /^\d+$/.test(searchValue.trim().replace(/\s+/g, '')) && normalizedPhone.length > 0;
+    const suggestionIds = new Set(suggestions.map((suggestion) => suggestion.id));
+    const exactDate = parseFilterDateInput(selectedDate);
+    const fromDate = parseFilterDateInput(rangeFromDate);
+    const toDate = parseFilterDateInput(rangeToDate);
+    const exactStart = exactDate ? getStartOfDay(exactDate) : null;
+    const exactEnd = exactDate ? getEndOfDay(exactDate) : null;
+    const rangeStart = fromDate ? getStartOfDay(fromDate) : null;
+    const rangeEnd = toDate ? getEndOfDay(toDate) : null;
 
-    if ((!isPhoneQuery && trimmedQuery.length < 2) || (isPhoneQuery && normalizedPhone.length < 3)) {
-      return orders;
-    }
+    return orders.filter((item) => {
+      const orderTime = new Date(item.createdAt).getTime();
 
-    const suggestionIds = new Set(suggestions.map((item) => item.id));
-    return orders.filter((item) => (
-      suggestionIds.has(item.id)
-      || (isPhoneQuery
-        ? item.customer.phone.replace(/\D/g, '').includes(normalizedPhone)
-        : (
-          item.customer.name.toLowerCase().includes(trimmedQuery)
-          || item.orderNumber.toLowerCase().includes(trimmedQuery)
-        ))
-    ));
-  }, [orders, searchValue, suggestions]);
+      if (exactStart !== null && exactEnd !== null) {
+        if (orderTime < exactStart || orderTime > exactEnd) {
+          return false;
+        }
+      } else if (rangeStart !== null || rangeEnd !== null) {
+        if (rangeStart !== null && orderTime < rangeStart) {
+          return false;
+        }
+
+        if (rangeEnd !== null && orderTime > rangeEnd) {
+          return false;
+        }
+      }
+
+      if ((!isPhoneQuery && trimmedQuery.length < 2) || (isPhoneQuery && normalizedPhone.length < 3)) {
+        return true;
+      }
+
+      return suggestionIds.has(item.id)
+        || (isPhoneQuery
+          ? item.customer.phone.replace(/\D/g, '').includes(normalizedPhone)
+          : (
+            item.customer.name.toLowerCase().includes(trimmedQuery)
+            || item.orderNumber.toLowerCase().includes(trimmedQuery)
+          ));
+    });
+  }, [orders, rangeFromDate, rangeToDate, searchValue, selectedDate, suggestions]);
 
   const totalPages = Math.max(1, Math.ceil(visibleOrders.length / pageSize));
   const paginatedOrders = useMemo(() => {
@@ -174,7 +290,45 @@ export default function OrdersScreen() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchValue, pageSize]);
+  }, [pageSize, rangeFromDate, rangeToDate, searchValue, selectedDate]);
+
+  const parsedSelectedDate = useMemo(() => parseFilterDateInput(selectedDate), [selectedDate]);
+  const parsedRangeFromDate = useMemo(() => parseFilterDateInput(rangeFromDate), [rangeFromDate]);
+  const parsedRangeToDate = useMemo(() => parseFilterDateInput(rangeToDate), [rangeToDate]);
+  const hasInvalidDateFilter = useMemo(() => (
+    (selectedDate.trim().length > 0 && !parsedSelectedDate)
+    || (rangeFromDate.trim().length > 0 && !parsedRangeFromDate)
+    || (rangeToDate.trim().length > 0 && !parsedRangeToDate)
+    || (
+      parsedRangeFromDate
+      && parsedRangeToDate
+      && getStartOfDay(parsedRangeFromDate) > getStartOfDay(parsedRangeToDate)
+    )
+  ), [parsedRangeFromDate, parsedRangeToDate, parsedSelectedDate, rangeFromDate, rangeToDate, selectedDate]);
+
+  const dateFilterSummary = useMemo(() => {
+    if (parsedSelectedDate) {
+      return `Filtered for ${parsedSelectedDate.toLocaleDateString('en-GB')}`;
+    }
+
+    if (parsedRangeFromDate && parsedRangeToDate) {
+      if (isSameDay(parsedRangeFromDate, parsedRangeToDate)) {
+        return `Filtered for ${parsedRangeFromDate.toLocaleDateString('en-GB')}`;
+      }
+
+      return `Filtered from ${parsedRangeFromDate.toLocaleDateString('en-GB')} to ${parsedRangeToDate.toLocaleDateString('en-GB')}`;
+    }
+
+    if (parsedRangeFromDate) {
+      return `Showing orders from ${parsedRangeFromDate.toLocaleDateString('en-GB')}`;
+    }
+
+    if (parsedRangeToDate) {
+      return `Showing orders up to ${parsedRangeToDate.toLocaleDateString('en-GB')}`;
+    }
+
+    return '';
+  }, [parsedRangeFromDate, parsedRangeToDate, parsedSelectedDate]);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -242,8 +396,81 @@ export default function OrdersScreen() {
             />
           </View>
 
+          <View style={[styles.filterPanel, isTablet && styles.filterPanelTablet]}>
+            <View style={styles.filterHeaderRow}>
+              <Text style={[styles.filterTitle, isTablet && styles.filterTitleTablet]}>Date Filters</Text>
+              {(selectedDate || rangeFromDate || rangeToDate) ? (
+                <TouchableOpacity
+                  activeOpacity={0.86}
+                  onPress={() => {
+                    setSelectedDate('');
+                    setRangeFromDate('');
+                    setRangeToDate('');
+                  }}
+                >
+                  <Text style={styles.clearFilterText}>Clear</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            <View style={[styles.filterRow, isTablet && styles.filterRowTablet]}>
+              <View style={[styles.filterField, isTablet && styles.filterFieldTablet]}>
+                <Text style={styles.filterLabel}>Single date</Text>
+                <TextInput
+                  value={selectedDate}
+                  onChangeText={setSelectedDate}
+                  placeholder="DD-MM-YYYY or YYYY-MM-DD"
+                  placeholderTextColor="#A0A5B1"
+                  style={[
+                    styles.filterInput,
+                    isTablet && styles.filterInputTablet,
+                    selectedDate.trim().length > 0 && !parsedSelectedDate && styles.filterInputError,
+                  ]}
+                />
+              </View>
+
+              <View style={[styles.filterField, isTablet && styles.filterFieldTablet]}>
+                <Text style={styles.filterLabel}>From date</Text>
+                <TextInput
+                  value={rangeFromDate}
+                  onChangeText={setRangeFromDate}
+                  placeholder="DD-MM-YYYY or YYYY-MM-DD"
+                  placeholderTextColor="#A0A5B1"
+                  style={[
+                    styles.filterInput,
+                    isTablet && styles.filterInputTablet,
+                    rangeFromDate.trim().length > 0 && !parsedRangeFromDate && styles.filterInputError,
+                  ]}
+                />
+              </View>
+
+              <View style={[styles.filterField, isTablet && styles.filterFieldTablet, isTablet && styles.filterFieldTabletLast]}>
+                <Text style={styles.filterLabel}>To date</Text>
+                <TextInput
+                  value={rangeToDate}
+                  onChangeText={setRangeToDate}
+                  placeholder="DD-MM-YYYY or YYYY-MM-DD"
+                  placeholderTextColor="#A0A5B1"
+                  style={[
+                    styles.filterInput,
+                    isTablet && styles.filterInputTablet,
+                    rangeToDate.trim().length > 0 && !parsedRangeToDate && styles.filterInputError,
+                  ]}
+                />
+              </View>
+            </View>
+
+            {hasInvalidDateFilter ? (
+              <Text style={styles.filterErrorText}>Enter valid dates and keep the range in the correct order.</Text>
+            ) : dateFilterSummary ? (
+              <Text style={styles.filterSummaryText}>{dateFilterSummary}</Text>
+            ) : (
+              <Text style={styles.filterHintText}>Use a single date or set a date range to narrow order history.</Text>
+            )}
+          </View>
+
           {(suggestions.length > 0 || searching) && searchValue.trim().length >= 2 ? (
-            <View style={styles.dropdown}>
+            <View style={[styles.dropdown, isTablet && styles.dropdownTablet]}>
               {searching ? (
                 <Text style={styles.dropdownHint}>Searching...</Text>
               ) : (
@@ -527,9 +754,102 @@ const styles = StyleSheet.create({
     marginLeft: 10,
     paddingVertical: 14,
   },
+  filterPanel: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E6EAF1',
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    marginBottom: 14,
+  },
+  filterPanelTablet: {
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 18,
+  },
+  filterHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  filterTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#252A33',
+  },
+  filterTitleTablet: {
+    fontSize: 16,
+  },
+  clearFilterText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  filterRow: {
+    width: '100%',
+  },
+  filterRowTablet: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  filterField: {
+    width: '100%',
+    marginBottom: 10,
+  },
+  filterFieldTablet: {
+    flex: 1,
+    marginBottom: 0,
+    marginRight: 10,
+  },
+  filterFieldTabletLast: {
+    marginRight: 0,
+  },
+  filterLabel: {
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#5E6675',
+    marginBottom: 6,
+  },
+  filterInput: {
+    minHeight: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E1E5EE',
+    backgroundColor: '#FDFEFF',
+    paddingHorizontal: 12,
+    fontSize: 12.5,
+    color: '#1F2430',
+  },
+  filterInputTablet: {
+    minHeight: 48,
+    borderRadius: 12,
+    fontSize: 13.5,
+    paddingHorizontal: 14,
+  },
+  filterInputError: {
+    borderColor: Colors.error,
+    backgroundColor: '#FFF4F4',
+  },
+  filterHintText: {
+    marginTop: 10,
+    fontSize: 11.5,
+    color: '#7B8190',
+  },
+  filterSummaryText: {
+    marginTop: 10,
+    fontSize: 11.5,
+    color: Colors.primary,
+    fontWeight: '500',
+  },
+  filterErrorText: {
+    marginTop: 10,
+    fontSize: 11.5,
+    color: Colors.error,
+  },
   dropdown: {
     position: 'absolute',
-    top: 68,
+    top: 178,
     right: 0,
     left: 0,
     backgroundColor: Colors.white,
@@ -537,6 +857,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#E6EAF1',
     ...Shadow.md,
+  },
+  dropdownTablet: {
+    top: 224,
   },
   dropdownItem: {
     paddingHorizontal: 12,

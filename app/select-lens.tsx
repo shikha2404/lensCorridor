@@ -28,11 +28,14 @@ const POWER_TYPE_IMAGE_MAP: Record<string, number> = {
   'power-type-frame-only': require('@/assets/images/frame-only.png'),
 };
 
+let latestPowerTypesSnapshot: PowerTypeOption[] = [];
+
 export default function SelectLensScreen() {
   const viewport = useResponsiveMetrics();
   const { draft, updateLensSelection } = useOrderFlow();
-  const [powerTypes, setPowerTypes] = useState<PowerTypeOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const isTablet = viewport.isTablet;
+  const [powerTypes, setPowerTypes] = useState<PowerTypeOption[]>(latestPowerTypesSnapshot);
+  const [loading, setLoading] = useState(latestPowerTypesSnapshot.length === 0);
 
   useEffect(() => {
     let active = true;
@@ -43,6 +46,7 @@ export default function SelectLensScreen() {
           return;
         }
 
+        latestPowerTypesSnapshot = items;
         setPowerTypes(items);
       })
       .finally(() => {
@@ -93,8 +97,8 @@ export default function SelectLensScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.8}>
-          <ArrowLeft size={20} color="#1C1D21" />
+        <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={() => router.back()} activeOpacity={0.8}>
+          <ArrowLeft size={isTablet ? 24 : 20} color="#1C1D21" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Select Lens</Text>
       </View>
@@ -220,6 +224,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
+  },
+  backButtonTablet: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F5F7FB',
   },
   headerTitle: {
     fontSize: 22,

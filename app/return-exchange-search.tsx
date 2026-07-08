@@ -20,6 +20,9 @@ import { buildDraftFromOrder } from '@/lib/orderFlow';
 import { Colors, Shadow } from '@/lib/theme';
 import { useResponsiveMetrics } from '@/lib/responsive';
 
+let latestReturnExchangeOrdersSnapshot: OrderPlacementRecord[] = [];
+let hasHydratedFullReturnExchangeOrdersSnapshot = false;
+
 export default function ReturnExchangeSearchScreen() {
   const { width } = useWindowDimensions();
   const viewport = useResponsiveMetrics();
@@ -31,9 +34,10 @@ export default function ReturnExchangeSearchScreen() {
     reset,
   } = useReturnExchange();
   const isTablet = viewport.isTablet;
+  const initialLoadLimit = viewport.isTablet ? 20 : 12;
   const [query, setQuery] = useState('');
-  const [orders, setOrders] = useState<OrderPlacementRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [orders, setOrders] = useState<OrderPlacementRecord[]>(latestReturnExchangeOrdersSnapshot);
+  const [loading, setLoading] = useState(latestReturnExchangeOrdersSnapshot.length === 0);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
   const headerDate = useMemo(() => new Date().toLocaleDateString('en-GB', {
@@ -44,12 +48,35 @@ export default function ReturnExchangeSearchScreen() {
 
   useEffect(() => {
     reset();
-    setLoading(true);
-    fetchOrderPlacements({ limit: 20 })
-      .then(setOrders)
+    setError('');
+
+    if (latestReturnExchangeOrdersSnapshot.length === 0) {
+      setLoading(true);
+    }
+
+    fetchOrderPlacements({ limit: initialLoadLimit })
+      .then((items) => {
+        latestReturnExchangeOrdersSnapshot = items;
+        setOrders(items);
+
+        if (items.length < initialLoadLimit || hasHydratedFullReturnExchangeOrdersSnapshot) {
+          hasHydratedFullReturnExchangeOrdersSnapshot = true;
+          return;
+        }
+
+        fetchOrderPlacements({ limit: 20 })
+          .then((fullItems) => {
+            latestReturnExchangeOrdersSnapshot = fullItems;
+            hasHydratedFullReturnExchangeOrdersSnapshot = true;
+            setOrders(fullItems);
+          })
+          .catch(() => {
+            hasHydratedFullReturnExchangeOrdersSnapshot = false;
+          });
+      })
       .catch(() => setError('Unable to load orders right now.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [initialLoadLimit, reset]);
 
   useEffect(() => {
     const trimmedQuery = query.trim();
@@ -139,8 +166,8 @@ export default function ReturnExchangeSearchScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.86}>
-          <ArrowLeft size={20} color="#1C1D21" />
+        <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={() => router.back()} activeOpacity={0.86}>
+          <ArrowLeft size={isTablet ? 24 : 20} color="#1C1D21" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Return & Exchange</Text>
         <Text style={styles.headerDate}>{headerDate}</Text>
@@ -314,6 +341,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
+  },
+  backButtonTablet: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#F5F7FB',
   },
   headerTitle: {
     fontSize: 18,

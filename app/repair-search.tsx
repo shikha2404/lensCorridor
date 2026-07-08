@@ -17,13 +17,17 @@ import { fetchOrderPlacements, type OrderPlacementRecord } from '@/lib/api';
 import { Colors, Shadow } from '@/lib/theme';
 import { useResponsiveMetrics } from '@/lib/responsive';
 
+let latestRepairOrdersSnapshot: OrderPlacementRecord[] = [];
+let hasHydratedFullRepairOrdersSnapshot = false;
+
 export default function RepairSearchScreen() {
   const viewport = useResponsiveMetrics();
   const isTablet = viewport.isTablet;
+  const initialLoadLimit = viewport.isTablet ? 20 : 12;
   const { selectedOrder, setSelectedOrder, reset } = useRepair();
   const [query, setQuery] = useState('');
-  const [orders, setOrders] = useState<OrderPlacementRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [orders, setOrders] = useState<OrderPlacementRecord[]>(latestRepairOrdersSnapshot);
+  const [loading, setLoading] = useState(latestRepairOrdersSnapshot.length === 0);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
   const headerDate = useMemo(() => new Date().toLocaleDateString('en-GB', {
@@ -34,12 +38,35 @@ export default function RepairSearchScreen() {
 
   useEffect(() => {
     reset();
-    setLoading(true);
-    fetchOrderPlacements({ limit: 20 })
-      .then(setOrders)
+    setError('');
+
+    if (latestRepairOrdersSnapshot.length === 0) {
+      setLoading(true);
+    }
+
+    fetchOrderPlacements({ limit: initialLoadLimit })
+      .then((items) => {
+        latestRepairOrdersSnapshot = items;
+        setOrders(items);
+
+        if (items.length < initialLoadLimit || hasHydratedFullRepairOrdersSnapshot) {
+          hasHydratedFullRepairOrdersSnapshot = true;
+          return;
+        }
+
+        fetchOrderPlacements({ limit: 20 })
+          .then((fullItems) => {
+            latestRepairOrdersSnapshot = fullItems;
+            hasHydratedFullRepairOrdersSnapshot = true;
+            setOrders(fullItems);
+          })
+          .catch(() => {
+            hasHydratedFullRepairOrdersSnapshot = false;
+          });
+      })
       .catch(() => setError('Unable to load orders right now.'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [initialLoadLimit, reset]);
 
   useEffect(() => {
     const trimmedQuery = query.trim();
@@ -118,8 +145,8 @@ export default function RepairSearchScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.86}>
-          <ArrowLeft size={20} color="#1C1D21" />
+        <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={() => router.back()} activeOpacity={0.86}>
+          <ArrowLeft size={isTablet ? 24 : 20} color="#1C1D21" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Repair Desk</Text>
         <Text style={styles.headerDate}>{headerDate}</Text>
@@ -282,6 +309,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
+  },
+  backButtonTablet: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#F5F7FB',
   },
   headerTitle: {
     fontSize: 18,

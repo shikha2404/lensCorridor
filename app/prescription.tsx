@@ -117,6 +117,11 @@ export default function PrescriptionScreen() {
 
   const normalizedParentPhone = useMemo(() => mobileNumber.replace(/\D/g, '').slice(-10), [mobileNumber]);
   const shouldShowSavedPowersPanel = isOrderFlow || savedPowers.length > 0 || loadingSavedPowers || Boolean(savedPowerError);
+  const hasCustomerNameError = error === 'Please enter customer name.';
+  const hasMobileNumberError = error === 'Please enter a valid mobile number.';
+  const hasSphericalError = error === 'Please select at least one spherical power value.';
+  const hasPdError = error === 'Please enter PD for progressive/bifocal lenses.';
+  const hasAddError = error === 'Please select ADD power for progressive/bifocal lenses.';
 
   const activeOptions = useMemo(() => {
     if (selector.field === 'axis') {
@@ -469,8 +474,8 @@ export default function PrescriptionScreen() {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn} activeOpacity={0.86}>
-          <ArrowLeft size={18} color={Colors.text} />
+        <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, isTablet && styles.backBtnTablet]} activeOpacity={0.86}>
+          <ArrowLeft size={isTablet ? 24 : 18} color={Colors.text} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>{isOrderFlow ? 'Power Selection' : 'Eye Test'}</Text>
         {!isOrderFlow ? (
@@ -545,6 +550,7 @@ export default function PrescriptionScreen() {
                   onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'sph' })}
                   leftDisabled={samePower}
                   controlsWidth={selectorControlsWidth}
+                  error={hasSphericalError}
                 />
 
                 {hasCylindricalPower ? (
@@ -580,17 +586,23 @@ export default function PrescriptionScreen() {
                       onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'add' })}
                       leftDisabled={samePower}
                       controlsWidth={selectorControlsWidth}
+                      error={hasAddError}
                     />
                     <View style={styles.selectorRow}>
-                      <Text style={styles.selectorRowLabel}>PD</Text>
+                      <Text style={[styles.selectorRowLabel, hasPdError && styles.selectorRowLabelError]}>PD</Text>
                       <View style={[styles.selectorButtons, { width: selectorControlsWidth }]}>
                         <TextInput
                           value={pupillaryDistance}
-                          onChangeText={(value) => setPupillaryDistance(sanitizePdValue(value))}
+                          onChangeText={(value) => {
+                            setPupillaryDistance(sanitizePdValue(value));
+                            if (hasPdError) {
+                              setError('');
+                            }
+                          }}
                           placeholder="Enter PD"
                           placeholderTextColor={Colors.gray400}
                           keyboardType="decimal-pad"
-                          style={[styles.input, styles.pdInput]}
+                          style={[styles.input, styles.pdInput, hasPdError && styles.inputError]}
                         />
                       </View>
                     </View>
@@ -755,18 +767,28 @@ export default function PrescriptionScreen() {
               <View style={[styles.formGrid, isCompact && styles.formGridCompact]}>
                 <TextInput
                   value={customerName}
-                  onChangeText={setCustomerName}
+                  onChangeText={(value) => {
+                    setCustomerName(value);
+                    if (hasCustomerNameError) {
+                      setError('');
+                    }
+                  }}
                   placeholder="Name"
                   placeholderTextColor={Colors.gray400}
-                  style={[styles.input, styles.flexField]}
+                  style={[styles.input, styles.flexField, hasCustomerNameError && styles.inputError]}
                 />
                 <TextInput
                   value={mobileNumber}
-                  onChangeText={(value) => setMobileNumber(value.replace(/[^0-9]/g, '').slice(0, 10))}
+                  onChangeText={(value) => {
+                    setMobileNumber(value.replace(/[^0-9]/g, '').slice(0, 10));
+                    if (hasMobileNumberError) {
+                      setError('');
+                    }
+                  }}
                   placeholder="Mobile Number"
                   placeholderTextColor={Colors.gray400}
                   keyboardType="phone-pad"
-                  style={[styles.input, styles.flexField]}
+                  style={[styles.input, styles.flexField, hasMobileNumberError && styles.inputError]}
                 />
                 <TextInput
                   value={email}
@@ -833,6 +855,7 @@ function SelectorRow({
   onLeftPress,
   leftDisabled = false,
   controlsWidth,
+  error = false,
 }: {
   label: string;
   rightValue: string;
@@ -841,13 +864,14 @@ function SelectorRow({
   onLeftPress: () => void;
   leftDisabled?: boolean;
   controlsWidth: number;
+  error?: boolean;
 }) {
   return (
     <View style={styles.selectorRow}>
-      <Text style={styles.selectorRowLabel}>{label}</Text>
+      <Text style={[styles.selectorRowLabel, error && styles.selectorRowLabelError]}>{label}</Text>
       <View style={[styles.selectorButtons, { width: controlsWidth }]}>
-        <SelectTrigger value={rightValue} onPress={onRightPress} />
-        <SelectTrigger value={leftValue} onPress={onLeftPress} disabled={leftDisabled} />
+        <SelectTrigger value={rightValue} onPress={onRightPress} error={error} />
+        <SelectTrigger value={leftValue} onPress={onLeftPress} disabled={leftDisabled} error={error} />
       </View>
     </View>
   );
@@ -857,14 +881,16 @@ function SelectTrigger({
   value,
   onPress,
   disabled = false,
+  error = false,
 }: {
   value: string;
   onPress: () => void;
   disabled?: boolean;
+  error?: boolean;
 }) {
   return (
     <TouchableOpacity
-      style={[styles.selectTrigger, disabled && styles.selectTriggerDisabled]}
+      style={[styles.selectTrigger, disabled && styles.selectTriggerDisabled, error && styles.selectTriggerError]}
       activeOpacity={0.86}
       onPress={onPress}
       disabled={disabled}
@@ -1082,6 +1108,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
+    borderRadius: 14,
+  },
+  backBtnTablet: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: Colors.gray100,
   },
   headerTitle: {
     flex: 1,
@@ -1246,6 +1279,9 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     color: '#2D3441',
   },
+  selectorRowLabelError: {
+    color: '#B42318',
+  },
   selectorButtons: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1262,6 +1298,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 12,
+  },
+  selectTriggerError: {
+    borderColor: '#E5484D',
+    backgroundColor: '#FFF5F5',
   },
   selectTriggerDisabled: {
     opacity: 0.55,
@@ -1314,6 +1354,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: '#1F2430',
     ...Shadow.sm,
+  },
+  inputError: {
+    borderColor: '#E5484D',
+    backgroundColor: '#FFF5F5',
   },
   pdInput: {
     flex: 1,

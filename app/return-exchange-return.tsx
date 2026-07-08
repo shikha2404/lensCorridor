@@ -43,6 +43,7 @@ const REFUND_TYPES: Array<{ label: string; value: RefundType }> = [
 
 export default function ReturnExchangeReturnScreen() {
   const viewport = useResponsiveMetrics();
+  const isTablet = viewport.isTablet;
   const { draft } = useOrderFlow();
   const {
     selectedOrder,
@@ -107,8 +108,8 @@ export default function ReturnExchangeReturnScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.86}>
-          <ArrowLeft size={20} color="#1C1D21" />
+        <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={() => router.back()} activeOpacity={0.86}>
+          <ArrowLeft size={isTablet ? 24 : 20} color="#1C1D21" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Return Request</Text>
       </View>
@@ -269,6 +270,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
+  },
+  backButtonTablet: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#F5F7FB',
   },
   headerTitle: {
     fontSize: 18,

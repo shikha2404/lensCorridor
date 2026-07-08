@@ -15,10 +15,10 @@ import { useResponsiveMetrics } from '@/lib/responsive';
 
 const logoImage = require('@/assets/images/whiteLogo.png');
 const frameShapesTitleIcon = require('@/assets/images/healthicons_eyeglasses-24px.png');
-const eyeTestTitleIcon = require('@/assets/images/ChatGPT Image Apr 9, 2026, 04_10_40 PM 2.png');
-const repairTitleIcon = require('@/assets/images/ChatGPT Image Apr 9, 2026, 03_07_39 PM 6.png');
-const eyeTestCardImage = require('@/assets/images/types-of-eye-exams 1.png');
-const repairCardImage = require('@/assets/images/Optical-Lens-Lab-Replacement 1.png');
+const eyeTestTitleIcon = require('@/assets/images/eye-test-title-icon.png');
+const repairTitleIcon = require('@/assets/images/repair-icon.png');
+const eyeTestCardImage = require('@/assets/images/eye-test-card-image.png');
+const repairCardImage = require('@/assets/images/repair-card-image.png');
 
 const QUICK_CARDS = [
   {
@@ -54,6 +54,7 @@ export default function HomeScreen() {
   const [headerHeight, setHeaderHeight] = useState(0);
   const [selectedShape, setSelectedShape] = useState('rectangle');
   const [frameShapes, setFrameShapes] = useState<FrameShape[]>([]);
+  const [failedShapeImages, setFailedShapeImages] = useState<Record<string, boolean>>({});
   const availableScrollHeight = Math.max(0, height - headerHeight);
   const surfaceMinHeight = Math.max(metricsFallbackMinHeight(width, height, isTablet), availableScrollHeight);
 
@@ -169,8 +170,8 @@ const shapeCardHeight =
               <Menu size={20} color={Colors.white} />
             </TouchableOpacity> */}
 
-            <TouchableOpacity style={styles.backButton} onPress={handleBack} activeOpacity={0.85}>
-              <ArrowLeft size={21} color="#1C1D21" />
+            <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={handleBack} activeOpacity={0.85}>
+              <ArrowLeft size={isTablet ? 24 : 21} color="#1C1D21" />
             </TouchableOpacity>
 
             <View style={styles.brandRow}>
@@ -248,6 +249,8 @@ const shapeCardHeight =
               >
                 {frameShapes.map((shape) => {
                   const active = selectedShape === shape.shape;
+                  const shapeImageUri = getSafeImageUri(shape.image);
+                  const showRemoteImage = Boolean(shapeImageUri) && !failedShapeImages[shape.id];
 
                   return (
                     <TouchableOpacity
@@ -263,9 +266,9 @@ const shapeCardHeight =
                       onPress={() => handleShapeSelect(shape.shape)}
                       activeOpacity={0.85}
                     >
-                      {shape.image ? (
+                      {showRemoteImage ? (
                         <Image
-                          source={{ uri: shape.image }}
+                          source={{ uri: shapeImageUri }}
                           style={[
                             styles.shapeImage,
                             {
@@ -274,6 +277,13 @@ const shapeCardHeight =
                             },
                           ]}
                           resizeMode="contain"
+                          onError={() => {
+                            setFailedShapeImages((current) => (
+                              current[shape.id]
+                                ? current
+                                : { ...current, [shape.id]: true }
+                            ));
+                          }}
                         />
                       ) : (
                         <FrameShapeArtwork slug={shape.shape} active={active} />
@@ -372,6 +382,22 @@ const shapeCardHeight =
 function metricsFallbackMinHeight(width: number, height: number, isTablet: boolean) {
   const isTabletLandscape = isTablet && width > height;
   return isTabletLandscape ? 420 : 360;
+}
+
+function getSafeImageUri(uri?: string) {
+  if (!uri) {
+    return '';
+  }
+
+  if (/^data:image\//i.test(uri)) {
+    return uri;
+  }
+
+  try {
+    return encodeURI(uri);
+  } catch {
+    return uri;
+  }
 }
 
 function SectionTitle({
@@ -604,6 +630,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.white,
     marginRight: 8,
+  },
+  backButtonTablet: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
   },
   brandRow: {
     flex: 1,

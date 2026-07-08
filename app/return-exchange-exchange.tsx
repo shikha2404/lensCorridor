@@ -47,6 +47,10 @@ const ITEM_SCOPES: Array<{ label: string; value: ReturnExchangeItemScope }> = [
   { label: 'Full Product', value: 'full-product' },
 ];
 
+let latestExchangeShapesSnapshot: FrameShape[] = [];
+let latestExchangePowerTypesSnapshot: PowerTypeOption[] = [];
+const latestExchangeCategoriesByPowerType: Record<string, LensCategoryOption[]> = {};
+
 export default function ReturnExchangeExchangeScreen() {
   const viewport = useResponsiveMetrics();
   const isTablet = viewport.isTablet;
@@ -57,16 +61,23 @@ export default function ReturnExchangeExchangeScreen() {
     updateExchangeDraft,
     setCreatedRecord,
   } = useReturnExchange();
-  const [shapes, setShapes] = useState<FrameShape[]>([]);
-  const [powerTypes, setPowerTypes] = useState<PowerTypeOption[]>([]);
-  const [categories, setCategories] = useState<LensCategoryOption[]>([]);
+  const powerTypeId = draft.lensSelection.powerTypeId || 'all';
+  const [shapes, setShapes] = useState<FrameShape[]>(latestExchangeShapesSnapshot);
+  const [powerTypes, setPowerTypes] = useState<PowerTypeOption[]>(latestExchangePowerTypesSnapshot);
+  const [categories, setCategories] = useState<LensCategoryOption[]>(latestExchangeCategoriesByPowerType[powerTypeId] ?? []);
   const [loadingCategories, setLoadingCategories] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
   useEffect(() => {
-    fetchFrameShapes().then(setShapes);
-    fetchPowerTypes().then(setPowerTypes);
+    fetchFrameShapes().then((items) => {
+      latestExchangeShapesSnapshot = items;
+      setShapes(items);
+    });
+    fetchPowerTypes().then((items) => {
+      latestExchangePowerTypesSnapshot = items;
+      setPowerTypes(items);
+    });
   }, []);
 
   useEffect(() => {
@@ -75,11 +86,20 @@ export default function ReturnExchangeExchangeScreen() {
       return;
     }
 
-    setLoadingCategories(true);
+    if (latestExchangeCategoriesByPowerType[powerTypeId]?.length) {
+      setCategories(latestExchangeCategoriesByPowerType[powerTypeId]);
+      setLoadingCategories(false);
+    } else {
+      setLoadingCategories(true);
+    }
+
     fetchLensCategories(draft.lensSelection.powerTypeId)
-      .then(setCategories)
+      .then((items) => {
+        latestExchangeCategoriesByPowerType[powerTypeId] = items;
+        setCategories(items);
+      })
       .finally(() => setLoadingCategories(false));
-  }, [draft.lensSelection.powerTypeId]);
+  }, [draft.lensSelection.powerTypeId, powerTypeId]);
 
   const originalAmount = useMemo(() => (
     selectedOrder ? getOriginalItemAmount(selectedOrder, exchangeDraft.itemScope) : 0
@@ -166,8 +186,8 @@ export default function ReturnExchangeExchangeScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.86}>
-          <ArrowLeft size={20} color="#1C1D21" />
+        <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={() => router.back()} activeOpacity={0.86}>
+          <ArrowLeft size={isTablet ? 24 : 20} color="#1C1D21" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Exchange Request</Text>
       </View>
@@ -391,6 +411,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
+  },
+  backButtonTablet: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: '#F5F7FB',
   },
   headerTitle: {
     fontSize: 18,

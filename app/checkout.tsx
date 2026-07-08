@@ -65,6 +65,9 @@ export default function CheckoutScreen() {
   const customerSearchValidationMessage = customerSearch.trim() && isNumericCustomerSearch && customerSearchDigits.length < 10
     ? 'Mobile number must be 10 digits.'
     : '';
+  const hasCustomerPhoneError = error === 'Please enter a valid mobile number.';
+  const hasPriceError = error === 'Please enter price.';
+  const hasFrameError = error === 'Please add at least one frame.';
 
   const buildCustomerSuggestions = (items: OrderPlacementRecord[]) => {
     const suggestionsByPhone = new Map<string, CustomerSuggestion>();
@@ -317,8 +320,8 @@ export default function CheckoutScreen() {
     >
       <View style={styles.header}>
         <View style={[styles.headerInner, { maxWidth: containerWidth }]}>
-          <TouchableOpacity style={styles.backButton} onPress={handleBack} activeOpacity={0.85}>
-            <ArrowLeft size={21} color="#1C1D21" />
+          <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={handleBack} activeOpacity={0.85}>
+            <ArrowLeft size={isTablet ? 24 : 21} color="#1C1D21" />
           </TouchableOpacity>
           <TouchableOpacity style={styles.headerTitleButton} onPress={handleBack} activeOpacity={0.85}>
             <Text style={styles.headerTitle}>Order Placement</Text>
@@ -338,7 +341,7 @@ export default function CheckoutScreen() {
               title="Enter or Search Customer"
               icon={<SearchCustomerGlyph />}
             />
-            <View style={styles.inputShell}>
+            <View style={[styles.inputShell, hasCustomerPhoneError && styles.inputShellError]}>
               <TextInput
                 value={customerSearch}
                 onChangeText={(value) => {
@@ -439,7 +442,7 @@ export default function CheckoutScreen() {
               </View>
             </View>
 
-            <View style={[styles.previewStrip, isTablet && styles.previewStripTablet]}>
+            <View style={[styles.previewStrip, isTablet && styles.previewStripTablet, hasFrameError && styles.previewStripError]}>
               {framePreviews.length ? framePreviews.map((item, index) => (
                 <View
                   key={item.id}
@@ -481,7 +484,7 @@ export default function CheckoutScreen() {
               title="Enter Price"
               icon={<IndianRupee size={18} color="#1B73DE" strokeWidth={2.4} />}
             />
-            <View style={styles.inputShell}>
+            <View style={[styles.inputShell, hasPriceError && styles.inputShellError]}>
               <TextInput
                 value={price}
                 onChangeText={(value) => {
@@ -673,6 +676,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 6,
+    borderRadius: 19,
+    backgroundColor: '#F5F7FB',
+  },
+  backButtonTablet: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
   },
   headerTitleButton: {
     minHeight: 38,
@@ -772,6 +782,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 2,
     width: '100%',
+  },
+  inputShellError: {
+    borderWidth: 1,
+    borderColor: '#E5484D',
+    backgroundColor: '#FFF5F5',
   },
   customerDropdown: {
     marginTop: 8,
@@ -904,6 +919,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     flexWrap: 'wrap',
+  },
+  previewStripError: {
+    borderWidth: 1,
+    borderColor: '#E5484D',
+    borderRadius: 14,
+    padding: 8,
+    backgroundColor: '#FFF5F5',
   },
   previewStripTablet: {
     flex: 1,

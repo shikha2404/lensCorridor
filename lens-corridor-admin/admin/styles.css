@@ -2312,6 +2312,24 @@ textarea.input {
   min-width: 0;
 }
 
+.master-filter-bar {
+  margin-bottom: 14px;
+}
+
+.master-filter-control {
+  display: grid;
+  gap: 8px;
+  max-width: 320px;
+}
+
+.master-filter-control label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
 .timeline-step {
   justify-content: flex-start;
 }

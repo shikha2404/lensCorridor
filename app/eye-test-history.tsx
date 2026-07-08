@@ -48,6 +48,8 @@ type HistoryItem = {
   normalizedPhone: string;
 };
 
+let latestEyeTestHistorySnapshot: HistoryItem[] = [];
+
 export default function EyeTestHistoryScreen() {
   const { user } = useAuth();
   const viewport = useResponsiveMetrics();
@@ -56,13 +58,15 @@ export default function EyeTestHistoryScreen() {
   const profilePhone = user ? getProfile(user.id)?.phone || '' : '';
   const initialMobileNumber = String(routeMobileNumber || profilePhone || '').replace(/\D/g, '').slice(-10);
   const [searchValue, setSearchValue] = useState(initialMobileNumber);
-  const [records, setRecords] = useState<HistoryItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [records, setRecords] = useState<HistoryItem[]>(latestEyeTestHistorySnapshot);
+  const [loading, setLoading] = useState(latestEyeTestHistorySnapshot.length === 0);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    if (latestEyeTestHistorySnapshot.length === 0) {
+      setLoading(true);
+    }
     setError('');
 
     fetchEyeTests()
@@ -71,7 +75,9 @@ export default function EyeTestHistoryScreen() {
           return;
         }
 
-        setRecords(items.map(mapEyeTestRecord).filter(isValidHistoryItem));
+        const nextRecords = items.map(mapEyeTestRecord).filter(isValidHistoryItem);
+        latestEyeTestHistorySnapshot = nextRecords;
+        setRecords(nextRecords);
       })
       .catch(() => {
         if (!active) {

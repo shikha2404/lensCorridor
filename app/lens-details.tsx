@@ -14,25 +14,34 @@ import { useOrderFlow } from '@/context/OrderFlowContext';
 import { fetchLensCategories, type LensCategoryOption } from '@/lib/api';
 import { getLensPriceFromBand, LENS_PRICE_BY_BAND } from '@/lib/orderPricing';
 import { Shadow } from '@/lib/theme';
+import { useResponsiveMetrics } from '@/lib/responsive';
 
 const FEATURE_ICONS = ['+', '*', '-', '#'];
+const latestLensCategoriesByPowerType: Record<string, LensCategoryOption[]> = {};
 
 export default function LensDetailsScreen() {
+  const viewport = useResponsiveMetrics();
+  const isTablet = viewport.isTablet;
   const { draft, updateLensSelection } = useOrderFlow();
   const { width } = useWindowDimensions();
-  const [categories, setCategories] = useState<LensCategoryOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const powerTypeId = draft.lensSelection.powerTypeId || 'all';
+  const [categories, setCategories] = useState<LensCategoryOption[]>(latestLensCategoriesByPowerType[powerTypeId] ?? []);
+  const [loading, setLoading] = useState(!(latestLensCategoriesByPowerType[powerTypeId]?.length));
 
   useEffect(() => {
     let active = true;
 
-    setLoading(true);
+    if (!latestLensCategoriesByPowerType[powerTypeId]?.length) {
+      setLoading(true);
+    }
+
     fetchLensCategories(draft.lensSelection.powerTypeId)
       .then((items) => {
         if (!active) {
           return;
         }
 
+        latestLensCategoriesByPowerType[powerTypeId] = items;
         setCategories(items);
       })
       .finally(() => {
@@ -44,7 +53,7 @@ export default function LensDetailsScreen() {
     return () => {
       active = false;
     };
-  }, [draft.lensSelection.powerTypeId]);
+  }, [draft.lensSelection.powerTypeId, powerTypeId]);
 
   const numColumns = width >= 1100 ? 3 : width >= 720 ? 2 : 1;
   const gap = 16;
@@ -83,8 +92,8 @@ export default function LensDetailsScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()} activeOpacity={0.8}>
-          <ArrowLeft size={20} color="#1C1D21" />
+        <TouchableOpacity style={[styles.backButton, isTablet && styles.backButtonTablet]} onPress={() => router.back()} activeOpacity={0.8}>
+          <ArrowLeft size={isTablet ? 24 : 20} color="#1C1D21" />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Add Lens Details</Text>
       </View>
@@ -102,17 +111,18 @@ export default function LensDetailsScreen() {
 
           {categories.length ? (
             <View style={styles.grid}>
-              {categories.map((item) => {
+              {categories.map((item, index) => {
                 const selected = selectedCategoryId === item.id;
                 const features = getFeatureLines(item);
                 const price = LENS_PRICE_BY_BAND[item.linkedPricingBand] ?? 1500;
+                const isEndOfRow = (index + 1) % numColumns === 0;
 
                 return (
                   <TouchableOpacity
                     key={item.id}
                     style={[
                       styles.card,
-                      { width: cardWidth },
+                      { width: cardWidth, marginRight: isEndOfRow ? 0 : gap },
                       selected && styles.cardSelected,
                     ]}
                     activeOpacity={0.92}
@@ -218,6 +228,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 8,
   },
+  backButtonTablet: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#F5F7FB',
+  },
   headerTitle: {
     fontSize: 18,
     fontWeight: '500',
@@ -251,7 +267,7 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
   },
   card: {
     minHeight: 178,
