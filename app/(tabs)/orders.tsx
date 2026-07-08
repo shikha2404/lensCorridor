@@ -28,6 +28,29 @@ import { useResponsiveMetrics } from '@/lib/responsive';
 let latestOrdersSnapshot: OrderPlacementRecord[] = [];
 let hasHydratedFullOrdersSnapshot = false;
 
+function getCustomerOrderKey(order: OrderPlacementRecord) {
+  const normalizedName = order.customer.name.trim().toLowerCase();
+  const normalizedPhone = order.customer.phone.replace(/\D/g, '').slice(-10);
+  return `${normalizedName}::${normalizedPhone}`;
+}
+
+function dedupeOrdersByCustomer(orders: OrderPlacementRecord[]) {
+  const seenKeys = new Set<string>();
+  const nextOrders: OrderPlacementRecord[] = [];
+
+  for (const order of orders) {
+    const key = getCustomerOrderKey(order);
+    if (seenKeys.has(key)) {
+      continue;
+    }
+
+    seenKeys.add(key);
+    nextOrders.push(order);
+  }
+
+  return nextOrders;
+}
+
 function formatFilterDate(date: Date) {
   const day = String(date.getDate()).padStart(2, '0');
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -98,15 +121,17 @@ export default function OrdersScreen() {
           return;
         }
 
+        const uniqueItems = dedupeOrdersByCustomer(items);
+
         if (hasFullSnapshot) {
           hasHydratedFullOrdersSnapshot = true;
-          latestOrdersSnapshot = items;
-          setOrders(items);
+          latestOrdersSnapshot = uniqueItems;
+          setOrders(uniqueItems);
           return;
         }
 
-        latestOrdersSnapshot = items;
-        setOrders(items);
+        latestOrdersSnapshot = uniqueItems;
+        setOrders(uniqueItems);
 
         if (items.length < initialLoadLimit) {
           hasHydratedFullOrdersSnapshot = true;
@@ -119,9 +144,10 @@ export default function OrdersScreen() {
               return;
             }
 
+            const uniqueAllItems = dedupeOrdersByCustomer(allItems);
             hasHydratedFullOrdersSnapshot = true;
-            latestOrdersSnapshot = allItems;
-            setOrders(allItems);
+            latestOrdersSnapshot = uniqueAllItems;
+            setOrders(uniqueAllItems);
           })
           .catch(() => {
             if (active) {
@@ -156,15 +182,17 @@ export default function OrdersScreen() {
   useEffect(() => (
     subscribeOrderPlacementUpdates((updatedOrder) => {
       setOrders((current) => {
-        const nextOrders = current.map((item) => (
-          item.id === updatedOrder.id ? updatedOrder : item
-        ));
+        const nextOrders = dedupeOrdersByCustomer([
+          updatedOrder,
+          ...current.filter((item) => item.id !== updatedOrder.id),
+        ]);
         latestOrdersSnapshot = nextOrders;
         return nextOrders;
       });
-      setSuggestions((current) => current.map((item) => (
-        item.id === updatedOrder.id ? updatedOrder : item
-      )));
+      setSuggestions((current) => dedupeOrdersByCustomer([
+        updatedOrder,
+        ...current.filter((item) => item.id !== updatedOrder.id),
+      ]).slice(0, 6));
     })
   ), []);
 
@@ -180,8 +208,8 @@ export default function OrdersScreen() {
     }
 
     if (hasHydratedFullOrdersSnapshot && latestOrdersSnapshot.length > 0) {
-      const localSuggestions = latestOrdersSnapshot
-        .filter((item) => (
+      const localSuggestions = dedupeOrdersByCustomer(
+        latestOrdersSnapshot.filter((item) => (
           isPhoneQuery
             ? item.customer.phone.replace(/\D/g, '').includes(normalizedPhone)
             : (
@@ -189,7 +217,7 @@ export default function OrdersScreen() {
               || item.orderNumber.toLowerCase().includes(trimmedQuery.toLowerCase())
             )
         ))
-        .slice(0, 6);
+      ).slice(0, 6);
 
       setSuggestions(localSuggestions);
       setSearching(false);
@@ -206,7 +234,7 @@ export default function OrdersScreen() {
       })
         .then((items) => {
           if (active) {
-            setSuggestions(items);
+            setSuggestions(dedupeOrdersByCustomer(items));
           }
         })
         .catch(() => {
@@ -737,7 +765,6 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   searchWrapTablet: {
-    minHeight: 64,
     borderRadius: 12,
     paddingHorizontal: 14,
     marginBottom: 0,

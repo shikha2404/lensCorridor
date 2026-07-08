@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  Image, ImageBackground, Platform, useWindowDimensions,
+  BackHandler, Image, ImageBackground, Platform, useWindowDimensions,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, ShoppingCart } from 'lucide-react-native';
 import { fetchFrameShapes } from '@/lib/api';
 import { FrameShape } from '@/lib/types';
 import { Colors, Spacing, Radius, Shadow } from '@/lib/theme';
+import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useTabScreenBottomSpace } from '@/lib/tabBar';
 import { useResponsiveMetrics } from '@/lib/responsive';
@@ -40,6 +41,7 @@ const QUICK_CARDS = [
 ];
 
 export default function HomeScreen() {
+  const { signOut } = useAuth();
   const { width, height } = useWindowDimensions();
   const viewport = useResponsiveMetrics();
   const isSmallPhone = width < 390;
@@ -128,14 +130,26 @@ const shapeCardHeight =
     fetchFrameShapes().then(setFrameShapes);
   }, []);
 
-  const handleBack = () => {
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
+  const handleBack = useCallback(() => {
+    signOut()
+      .catch(() => null)
+      .finally(() => {
+        router.replace('/');
+      });
+  }, [signOut]);
 
-    router.replace('/');
-  };
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        handleBack();
+        return true;
+      });
+
+      return () => {
+        subscription.remove();
+      };
+    }, [handleBack])
+  );
 
   const handleShapeSelect = (slug: string) => {
     setSelectedShape(slug);

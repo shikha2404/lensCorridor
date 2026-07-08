@@ -271,8 +271,8 @@ export default function SplashScreen() {
                   numberOfLines={1}
                 >
                   {selectedSalesperson
-                    ? `${capitalizeWords(selectedSalesperson.name)} (${selectedSalesperson.employee_id})`
-                    : (selectedStore ? 'Select Salesman Id or Name' : 'Select Store First')}
+                    ? capitalizeWords(selectedSalesperson.name)
+                    : (selectedStore ? 'Select Salesman' : 'Select Store First')}
                 </Text>
 
                 <ChevronDown
@@ -296,7 +296,7 @@ export default function SplashScreen() {
                       }}
                     >
                       <Text style={styles.dropdownItemText}>{capitalizeWords(sp.name)}</Text>
-                      <Text style={styles.dropdownItemSub}>{sp.employee_id}</Text>
+                      {!isTablet ? <Text style={styles.dropdownItemSub}>{sp.employee_id}</Text> : null}
                     </TouchableOpacity>
                   ))}
                 </View>

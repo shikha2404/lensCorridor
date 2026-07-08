@@ -110,6 +110,16 @@ export default function ReturnExchangeInvoiceScreen() {
               <ArrowLeftRight size={15} color="#FFFFFF" />
               <Text style={styles.primaryButtonText}>New Transaction</Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.homeButton, isCompact && styles.actionButtonCompact]}
+              activeOpacity={0.88}
+              onPress={() => {
+                reset();
+                router.replace('/(tabs)');
+              }}
+            >
+              <Text style={styles.homeButtonText}>Go to Home</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
@@ -336,5 +346,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
     marginLeft: 8,
+  },
+  homeButton: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 12,
+    backgroundColor: '#EAF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 10,
+  },
+  homeButtonText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: Colors.primary,
   },
 });

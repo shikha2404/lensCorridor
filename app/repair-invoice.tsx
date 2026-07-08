@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { router } from 'expo-router';
 import {
+  Alert,
   Platform,
   ScrollView,
   StyleSheet,
@@ -11,12 +12,14 @@ import {
 } from 'react-native';
 import { ReceiptText, Wrench } from 'lucide-react-native';
 import { useRepair } from '@/context/RepairContext';
+import { cancelRepairRequest } from '@/lib/api';
 import { Colors, Shadow } from '@/lib/theme';
 
 export default function RepairInvoiceScreen() {
   const { width } = useWindowDimensions();
   const isCompact = width < 820;
-  const { createdRecord, reset } = useRepair();
+  const { createdRecord, reset, setCreatedRecord } = useRepair();
+  const cancellingDisabled = createdRecord?.status === 'Cancelled' || createdRecord?.status === 'Delivered';
 
   if (!createdRecord) {
     return (
@@ -41,6 +44,23 @@ export default function RepairInvoiceScreen() {
       year: 'numeric',
     })
     : '-';
+
+  const handleCancelRepair = async () => {
+    if (!createdRecord || cancellingDisabled) {
+      return;
+    }
+
+    try {
+      const updatedRecord = await cancelRepairRequest(createdRecord.id);
+      setCreatedRecord(updatedRecord);
+      Alert.alert('Repair request cancelled', `Ticket ${updatedRecord.referenceNumber} has been cancelled.`);
+    } catch (error) {
+      Alert.alert(
+        'Cancel failed',
+        error instanceof Error ? error.message : 'Unable to cancel repair request right now.'
+      );
+    }
+  };
 
   return (
     <View style={styles.screen}>
@@ -104,6 +124,30 @@ export default function RepairInvoiceScreen() {
             >
               <Wrench size={15} color="#FFFFFF" />
               <Text style={styles.primaryButtonText}>New Repair Ticket</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.cancelButton,
+                isCompact && styles.actionButtonCompact,
+                cancellingDisabled && styles.cancelButtonDisabled,
+              ]}
+              activeOpacity={0.88}
+              onPress={handleCancelRepair}
+              disabled={cancellingDisabled}
+            >
+              <Text style={styles.cancelButtonText}>
+                {createdRecord.status === 'Cancelled' ? 'Repair Cancelled' : 'Cancel Repair'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.homeButton, isCompact && styles.actionButtonCompact]}
+              activeOpacity={0.88}
+              onPress={() => {
+                reset();
+                router.replace('/(tabs)');
+              }}
+            >
+              <Text style={styles.homeButtonText}>Go to Home</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -331,5 +375,38 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#FFFFFF',
     marginLeft: 8,
+  },
+  cancelButton: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 12,
+    backgroundColor: '#FFF4F4',
+    borderWidth: 1,
+    borderColor: '#F5C2C7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 10,
+  },
+  cancelButtonDisabled: {
+    opacity: 0.6,
+  },
+  cancelButtonText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#C24141',
+  },
+  homeButton: {
+    flex: 1,
+    minHeight: 42,
+    borderRadius: 12,
+    backgroundColor: '#EAF2FF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: 10,
+  },
+  homeButtonText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: Colors.primary,
   },
 });

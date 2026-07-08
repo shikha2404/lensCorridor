@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { OrderPlacementRecord } from '@/lib/api';
 import type {
   ExchangeDraftMeta,
@@ -43,6 +43,22 @@ export function ReturnExchangeProvider({ children }: { children: React.ReactNode
   const [exchangeDraft, setExchangeDraft] = useState<ExchangeDraftMeta>(defaultExchangeDraft);
   const [createdRecord, setCreatedRecord] = useState<ReturnExchangeRecord | null>(null);
 
+  const updateReturnDraft = useCallback((patch: Partial<ReturnDraft>) => {
+    setReturnDraft((current) => ({ ...current, ...patch }));
+  }, []);
+
+  const updateExchangeDraft = useCallback((patch: Partial<ExchangeDraftMeta>) => {
+    setExchangeDraft((current) => ({ ...current, ...patch }));
+  }, []);
+
+  const reset = useCallback(() => {
+    setSelectedOrder(null);
+    setTransactionType(null);
+    setReturnDraft(defaultReturnDraft);
+    setExchangeDraft(defaultExchangeDraft);
+    setCreatedRecord(null);
+  }, []);
+
   const value = useMemo<ReturnExchangeContextType>(() => ({
     selectedOrder,
     transactionType,
@@ -51,21 +67,11 @@ export function ReturnExchangeProvider({ children }: { children: React.ReactNode
     createdRecord,
     setSelectedOrder,
     setTransactionType,
-    updateReturnDraft: (patch) => {
-      setReturnDraft((current) => ({ ...current, ...patch }));
-    },
-    updateExchangeDraft: (patch) => {
-      setExchangeDraft((current) => ({ ...current, ...patch }));
-    },
+    updateReturnDraft,
+    updateExchangeDraft,
     setCreatedRecord,
-    reset: () => {
-      setSelectedOrder(null);
-      setTransactionType(null);
-      setReturnDraft(defaultReturnDraft);
-      setExchangeDraft(defaultExchangeDraft);
-      setCreatedRecord(null);
-    },
-  }), [createdRecord, exchangeDraft, returnDraft, selectedOrder, transactionType]);
+    reset,
+  }), [createdRecord, exchangeDraft, reset, returnDraft, selectedOrder, transactionType, updateExchangeDraft, updateReturnDraft]);
 
   return (
     <ReturnExchangeContext.Provider value={value}>

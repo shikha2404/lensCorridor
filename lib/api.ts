@@ -15,6 +15,7 @@ interface SalesmanApiResponse {
   id: string;
   salesmanId: string;
   name: string;
+  role?: string;
   status?: string;
   store?: {
     id: string;
@@ -581,11 +582,19 @@ export async function fetchSalespeople(storeId?: string): Promise<Salesperson[]>
     );
     return data
       .filter((item) => (item.status ?? 'Active') === 'Active')
+      .filter((item) => {
+        const normalizedName = (item.name ?? '').trim();
+        const normalizedRole = (item.role ?? '').trim().toLowerCase();
+        return normalizedName.length > 0
+          && normalizedRole !== 'manager'
+          && normalizedRole !== 'admin';
+      })
       .map((item) => ({
         id: item.id,
         name: item.name,
         employee_id: item.salesmanId,
         active: true,
+        role: item.role,
       }));
   } catch (_error) {
     return getSalespeople();
@@ -1082,4 +1091,22 @@ export async function fetchRepairRequests(): Promise<RepairRecord[]> {
   );
 
   return result?.data ?? [];
+}
+
+export async function cancelRepairRequest(id: string): Promise<RepairRecord> {
+  const response = await fetchWithTimeout(`${getApiBaseUrl()}/api/repairs/${id}/cancel`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  });
+
+  const result = (await response.json().catch(() => null)) as { data?: RepairRecord; message?: string } | null;
+
+  if (!response.ok || !result?.data) {
+    throw new Error(result?.message || `Repair cancel API returned ${response.status}`);
+  }
+
+  invalidateCacheByPrefix('repairs:');
+  return result.data;
 }

@@ -22,6 +22,7 @@ export interface Salesperson {
   name: string;
   employee_id: string;
   active: boolean;
+  role?: string;
 }
 
 export interface Category {

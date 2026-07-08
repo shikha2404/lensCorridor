@@ -61,7 +61,7 @@ export default function OrderSuccessScreen() {
           style={styles.invoiceButton}
           activeOpacity={0.88}
           onPress={() => {
-            router.push({
+            router.replace({
               pathname: '/invoice',
               params: {
                 orderId: resolvedOrderId,

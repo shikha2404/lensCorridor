@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Image,
   Platform,
   ScrollView,
@@ -13,12 +14,25 @@ import {
 import { router } from 'expo-router';
 import { ArrowLeft, FileSearch, Phone, Search, Wrench } from 'lucide-react-native';
 import { useRepair } from '@/context/RepairContext';
-import { fetchOrderPlacements, type OrderPlacementRecord } from '@/lib/api';
+import {
+  cancelRepairRequest,
+  fetchOrderPlacements,
+  fetchRepairRequests,
+  type OrderPlacementRecord,
+  type RepairRecord,
+} from '@/lib/api';
 import { Colors, Shadow } from '@/lib/theme';
 import { useResponsiveMetrics } from '@/lib/responsive';
 
 let latestRepairOrdersSnapshot: OrderPlacementRecord[] = [];
 let hasHydratedFullRepairOrdersSnapshot = false;
+let latestRepairRequestsSnapshot: RepairRecord[] = [];
+
+function sortRepairRequestsByNewest(items: RepairRecord[]) {
+  return [...items].sort((left, right) => (
+    new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+  ));
+}
 
 export default function RepairSearchScreen() {
   const viewport = useResponsiveMetrics();
@@ -30,6 +44,9 @@ export default function RepairSearchScreen() {
   const [loading, setLoading] = useState(latestRepairOrdersSnapshot.length === 0);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
+  const [repairRequests, setRepairRequests] = useState<RepairRecord[]>(latestRepairRequestsSnapshot);
+  const [repairRequestsLoading, setRepairRequestsLoading] = useState(latestRepairRequestsSnapshot.length === 0);
+  const [repairRequestsError, setRepairRequestsError] = useState('');
   const headerDate = useMemo(() => new Date().toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -69,26 +86,82 @@ export default function RepairSearchScreen() {
   }, [initialLoadLimit, reset]);
 
   useEffect(() => {
+    let active = true;
+
+    if (latestRepairRequestsSnapshot.length === 0) {
+      setRepairRequestsLoading(true);
+    }
+
+    fetchRepairRequests()
+      .then((items) => {
+        if (!active) {
+          return;
+        }
+
+        const nextRequests = sortRepairRequestsByNewest(items).slice(0, 8);
+        latestRepairRequestsSnapshot = nextRequests;
+        setRepairRequests(nextRequests);
+        setRepairRequestsError('');
+      })
+      .catch(() => {
+        if (active) {
+          setRepairRequests([]);
+          setRepairRequestsError('Unable to load repair requests right now.');
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setRepairRequestsLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
     const trimmedQuery = query.trim();
+    const normalizedPhone = trimmedQuery.replace(/\D/g, '').slice(-10);
+    const isPhoneQuery = /^\d+$/.test(trimmedQuery.replace(/\s+/g, '')) && normalizedPhone.length > 0;
 
     if (!trimmedQuery) {
+      setOrders(latestRepairOrdersSnapshot);
+      setError('');
       setSearching(false);
       return;
+    }
+
+    if (latestRepairOrdersSnapshot.length > 0) {
+      const localMatches = latestRepairOrdersSnapshot.filter((order) => (
+        isPhoneQuery
+          ? order.customer.phone.replace(/\D/g, '').includes(normalizedPhone)
+          : (
+            order.customer.name.toLowerCase().includes(trimmedQuery.toLowerCase())
+            || order.customer.phone.replace(/\D/g, '').includes(normalizedPhone)
+            || order.orderNumber.toLowerCase().includes(trimmedQuery.toLowerCase())
+            || order.id.toLowerCase().includes(trimmedQuery.toLowerCase())
+          )
+      ));
+
+      if (localMatches.length > 0) {
+        setOrders(localMatches);
+      }
     }
 
     let active = true;
     const timer = setTimeout(() => {
       setSearching(true);
-      const phone = trimmedQuery.replace(/\D/g, '').slice(-10);
 
       fetchOrderPlacements({
-        search: trimmedQuery,
-        phone: phone.length >= 3 ? phone : undefined,
-        orderNumber: trimmedQuery,
+        search: isPhoneQuery ? undefined : trimmedQuery,
+        phone: isPhoneQuery && normalizedPhone.length >= 3 ? normalizedPhone : undefined,
+        orderNumber: isPhoneQuery ? undefined : trimmedQuery,
         limit: 20,
       })
         .then((items) => {
           if (active) {
+            setError('');
             setOrders(items);
           }
         })
@@ -132,6 +205,29 @@ export default function RepairSearchScreen() {
     }
 
     router.push('/repair-request');
+  };
+
+  const handleCancelRepairRequest = async (request: RepairRecord) => {
+    if (request.status === 'Cancelled' || request.status === 'Delivered') {
+      return;
+    }
+
+    try {
+      const updatedRequest = await cancelRepairRequest(request.id);
+      setRepairRequests((current) => {
+        const nextRequests = current.map((item) => (
+          item.id === updatedRequest.id ? updatedRequest : item
+        ));
+        latestRepairRequestsSnapshot = nextRequests;
+        return nextRequests;
+      });
+      Alert.alert('Repair request cancelled', `${updatedRequest.referenceNumber} has been cancelled.`);
+    } catch (error) {
+      Alert.alert(
+        'Cancel failed',
+        error instanceof Error ? error.message : 'Unable to cancel repair request right now.'
+      );
+    }
   };
 
   if (loading) {
@@ -275,6 +371,55 @@ export default function RepairSearchScreen() {
                 </Text>
               </View>
             )}
+
+            <View style={styles.recentRequestsSection}>
+              <View style={styles.recentRequestsHeader}>
+                <Text style={styles.recentRequestsTitle}>Recent Repair Requests</Text>
+                <Text style={styles.recentRequestsCount}>
+                  {repairRequests.length} ticket{repairRequests.length === 1 ? '' : 's'}
+                </Text>
+              </View>
+
+              {repairRequestsLoading ? (
+                <Text style={styles.recentRequestsHint}>Loading repair tickets...</Text>
+              ) : repairRequestsError ? (
+                <Text style={styles.errorText}>{repairRequestsError}</Text>
+              ) : repairRequests.length ? (
+                <View style={styles.recentRequestsList}>
+                  {repairRequests.map((request) => (
+                    <View key={request.id} style={styles.repairTicketCard}>
+                      <View style={styles.repairTicketTopRow}>
+                        <Text style={styles.repairTicketRef}>{request.referenceNumber || request.id.slice(-8).toUpperCase()}</Text>
+                        <Text style={styles.repairTicketStatus}>{request.status}</Text>
+                      </View>
+                      <Text style={styles.repairTicketCustomer}>{request.customerName || 'Customer'}</Text>
+                      <Text style={styles.repairTicketMeta}>
+                        {request.customerPhone} | {request.originalOrderNumber || '-'}
+                      </Text>
+                      <Text style={styles.repairTicketMeta}>
+                        {request.issueType || 'Repair ticket'} | Est. Rs. {request.estimatedAmount.toLocaleString('en-IN')}
+                      </Text>
+                      <Text style={styles.repairTicketMeta}>
+                        {request.expectedDeliveryDate
+                          ? `ETA ${new Date(request.expectedDeliveryDate).toLocaleDateString('en-GB')}`
+                          : 'Expected date not added'}
+                      </Text>
+                      {request.status !== 'Cancelled' && request.status !== 'Delivered' ? (
+                        <TouchableOpacity
+                          style={styles.cancelRepairButton}
+                          activeOpacity={0.88}
+                          onPress={() => handleCancelRepairRequest(request)}
+                        >
+                          <Text style={styles.cancelRepairButtonText}>Cancel Request</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text style={styles.recentRequestsHint}>Repair requests created from the app will appear here.</Text>
+              )}
+            </View>
           </View>
         </View>
       </ScrollView>
@@ -567,5 +712,83 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: '#6B7280',
     lineHeight: 18,
+  },
+  recentRequestsSection: {
+    marginTop: 18,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#E8EBF3',
+  },
+  recentRequestsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  recentRequestsTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1F2430',
+  },
+  recentRequestsCount: {
+    fontSize: 11.5,
+    color: '#6B7280',
+  },
+  recentRequestsHint: {
+    fontSize: 12.5,
+    color: '#6B7280',
+  },
+  recentRequestsList: {
+    gap: 10,
+  },
+  repairTicketCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E6EAF2',
+    backgroundColor: '#FBFCFF',
+    padding: 12,
+  },
+  repairTicketTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+    gap: 10,
+  },
+  repairTicketRef: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#1F2430',
+  },
+  repairTicketStatus: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  repairTicketCustomer: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#1F2430',
+    marginBottom: 4,
+  },
+  repairTicketMeta: {
+    fontSize: 11.5,
+    color: '#6B7280',
+    marginTop: 2,
+  },
+  cancelRepairButton: {
+    marginTop: 10,
+    minHeight: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#F5C2C7',
+    backgroundColor: '#FFF4F4',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelRepairButtonText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#C24141',
   },
 });

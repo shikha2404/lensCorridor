@@ -35,11 +35,13 @@ export default function ReturnExchangeSearchScreen() {
   } = useReturnExchange();
   const isTablet = viewport.isTablet;
   const initialLoadLimit = viewport.isTablet ? 20 : 12;
+  const pageSize = viewport.isTabletLandscape ? 6 : isTablet ? 5 : 20;
   const [query, setQuery] = useState('');
   const [orders, setOrders] = useState<OrderPlacementRecord[]>(latestReturnExchangeOrdersSnapshot);
   const [loading, setLoading] = useState(latestReturnExchangeOrdersSnapshot.length === 0);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
   const headerDate = useMemo(() => new Date().toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -136,6 +138,46 @@ export default function ReturnExchangeSearchScreen() {
     ));
   }, [orders, query]);
 
+  const totalPages = Math.max(1, Math.ceil(visibleOrders.length / pageSize));
+  const paginatedOrders = useMemo(() => {
+    if (!isTablet) {
+      return visibleOrders;
+    }
+
+    const startIndex = (currentPage - 1) * pageSize;
+    return visibleOrders.slice(startIndex, startIndex + pageSize);
+  }, [currentPage, isTablet, pageSize, visibleOrders]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [pageSize, query]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginationItems = useMemo(() => {
+    if (!isTablet) {
+      return [];
+    }
+
+    if (totalPages <= 6) {
+      return Array.from({ length: totalPages }, (_, index) => index + 1);
+    }
+
+    if (currentPage <= 3) {
+      return [1, 2, 3, 4, '...', totalPages] as const;
+    }
+
+    if (currentPage >= totalPages - 2) {
+      return [1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages] as const;
+    }
+
+    return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages] as const;
+  }, [currentPage, isTablet, totalPages]);
+
   const handleSelectOrder = (order: OrderPlacementRecord) => {
     setSelectedOrder(order);
     const nextDraft = buildDraftFromOrder(order, draft);
@@ -215,7 +257,7 @@ export default function ReturnExchangeSearchScreen() {
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
             >
-              {visibleOrders.length ? visibleOrders.map((order) => {
+              {visibleOrders.length ? paginatedOrders.map((order) => {
                 const frameImage = order.frame.images.find((item) => item.image)?.image;
                 const active = selectedOrder?.id === order.id;
                 const orderDate = order.invoiceDate || new Date(order.createdAt).toLocaleDateString('en-GB', {
@@ -262,6 +304,47 @@ export default function ReturnExchangeSearchScreen() {
                 </View>
               )}
             </ScrollView>
+
+            {isTablet && visibleOrders.length > pageSize ? (
+              <View style={styles.paginationRow}>
+                <TouchableOpacity
+                  style={[styles.paginationNav, currentPage === 1 && styles.paginationNavDisabled]}
+                  activeOpacity={0.86}
+                  onPress={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  disabled={currentPage === 1}
+                >
+                  <Text style={styles.paginationNavText}>{'<'}</Text>
+                </TouchableOpacity>
+
+                {paginationItems.map((item, index) => (
+                  typeof item === 'number' ? (
+                    <TouchableOpacity
+                      key={`${item}-${index}`}
+                      style={[styles.paginationPage, currentPage === item && styles.paginationPageActive]}
+                      activeOpacity={0.86}
+                      onPress={() => setCurrentPage(item)}
+                    >
+                      <Text style={[styles.paginationPageText, currentPage === item && styles.paginationPageTextActive]}>
+                        {item}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View key={`${item}-${index}`} style={styles.paginationEllipsisWrap}>
+                      <Text style={styles.paginationEllipsis}>{item}</Text>
+                    </View>
+                  )
+                ))}
+
+                <TouchableOpacity
+                  style={[styles.paginationNav, currentPage === totalPages && styles.paginationNavDisabled]}
+                  activeOpacity={0.86}
+                  onPress={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
+                  disabled={currentPage === totalPages}
+                >
+                  <Text style={styles.paginationNavText}>{'>'}</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </View>
 
           <View style={[styles.panel, styles.detailPanel, isTablet && styles.detailPanelTablet]}>
@@ -614,5 +697,65 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     color: '#6B7280',
     textAlign: 'center',
+  },
+  paginationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  paginationNav: {
+    minWidth: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#D8E1EF',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  paginationNavDisabled: {
+    opacity: 0.45,
+  },
+  paginationNavText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1F2430',
+  },
+  paginationPage: {
+    minWidth: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#D8E1EF',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+  },
+  paginationPageActive: {
+    borderColor: Colors.primary,
+    backgroundColor: '#EAF2FF',
+  },
+  paginationPageText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#475569',
+  },
+  paginationPageTextActive: {
+    color: Colors.primary,
+    fontWeight: '700',
+  },
+  paginationEllipsisWrap: {
+    minWidth: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  paginationEllipsis: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#94A3B8',
   },
 });

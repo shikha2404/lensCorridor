@@ -1,15 +1,16 @@
-import { useMemo, useState } from 'react';
+import { createElement, useCallback, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
+  TextInput,
 } from 'react-native';
 import { router } from 'expo-router';
 import { ArrowLeft, BadgeIndianRupee, CalendarClock, Wrench } from 'lucide-react-native';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useRepair } from '@/context/RepairContext';
 import { createRepairRequest, type RepairScope } from '@/lib/api';
 import { Colors, Shadow } from '@/lib/theme';
@@ -35,6 +36,20 @@ const REPAIR_SCOPES: Array<{ label: string; value: RepairScope }> = [
 const parseAmount = (value: string) => {
   const numeric = Number(value || 0);
   return Number.isFinite(numeric) ? numeric : 0;
+};
+
+const formatRepairDate = (date: Date) => {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
+const formatRepairDateForInput = (date: Date) => {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${year}-${month}-${day}`;
 };
 
 const parseExpectedDeliveryDate = (value: string) => {
@@ -64,10 +79,20 @@ export default function RepairRequestScreen() {
   const { selectedOrder, repairDraft, updateRepairDraft, setCreatedRecord } = useRepair();
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [showDatePicker, setShowDatePicker] = useState(false);
+  const webDateInputRef = useRef<{
+    click?: () => void;
+    focus?: () => void;
+    showPicker?: () => void;
+  } | null>(null);
 
   const estimatedAmount = useMemo(() => parseAmount(repairDraft.estimatedAmount), [repairDraft.estimatedAmount]);
   const advanceAmount = useMemo(() => parseAmount(repairDraft.advanceAmount), [repairDraft.advanceAmount]);
   const remainingAmount = Math.max(0, estimatedAmount - advanceAmount);
+  const expectedDeliveryDateValue = useMemo(() => {
+    const isoDate = parseExpectedDeliveryDate(repairDraft.expectedDeliveryDate);
+    return isoDate ? new Date(isoDate) : new Date();
+  }, [repairDraft.expectedDeliveryDate]);
 
   if (!selectedOrder) {
     return (
@@ -124,6 +149,49 @@ export default function RepairRequestScreen() {
       setSaving(false);
     }
   };
+
+  const handleExpectedDeliveryDateChange = useCallback((event: DateTimePickerEvent, nextValue?: Date) => {
+    if (event.type === 'dismissed') {
+      setShowDatePicker(false);
+      return;
+    }
+
+    if (nextValue) {
+      updateRepairDraft({ expectedDeliveryDate: formatRepairDate(nextValue) });
+    }
+
+    setShowDatePicker(false);
+  }, [updateRepairDraft]);
+
+  const handleWebExpectedDeliveryDateChange = useCallback((nextValue: string) => {
+    if (!nextValue) {
+      updateRepairDraft({ expectedDeliveryDate: '' });
+      return;
+    }
+
+    const parsed = new Date(`${nextValue}T00:00:00`);
+    if (Number.isNaN(parsed.getTime())) {
+      return;
+    }
+
+    updateRepairDraft({ expectedDeliveryDate: formatRepairDate(parsed) });
+  }, [updateRepairDraft]);
+
+  const openWebDatePicker = useCallback(() => {
+    const input = webDateInputRef.current;
+
+    if (!input) {
+      return;
+    }
+
+    if (typeof input.showPicker === 'function') {
+      input.showPicker();
+      return;
+    }
+
+    input.focus?.();
+    input.click?.();
+  }, []);
 
   return (
     <View style={styles.screen}>
@@ -219,14 +287,52 @@ export default function RepairRequestScreen() {
         <SectionTitle title="Expected Delivery Date" />
         <View style={styles.inlineField}>
           <CalendarClock size={16} color="#6B7280" />
-          <TextInput
-            value={repairDraft.expectedDeliveryDate}
-            onChangeText={(expectedDeliveryDate) => updateRepairDraft({ expectedDeliveryDate })}
-            placeholder="DD/MM/YYYY or YYYY-MM-DD"
-            placeholderTextColor="#9CA3AF"
-            style={styles.inlineInput}
-          />
+          {Platform.OS === 'web' ? (
+            <TouchableOpacity
+              activeOpacity={0.86}
+              style={[styles.inlineInputButton, styles.webDateInputWrap]}
+              onPress={openWebDatePicker}
+            >
+              <Text
+                style={[styles.inlineInputText, !repairDraft.expectedDeliveryDate && styles.inlineInputPlaceholder]}
+                pointerEvents="none"
+              >
+                {repairDraft.expectedDeliveryDate || 'Select expected delivery date'}
+              </Text>
+              {createElement('input', {
+                ref: webDateInputRef,
+                type: 'date',
+                value: repairDraft.expectedDeliveryDate
+                  ? formatRepairDateForInput(expectedDeliveryDateValue)
+                  : '',
+                min: formatRepairDateForInput(new Date()),
+                onChange: (event: { target: { value: string } }) => handleWebExpectedDeliveryDateChange(event.target.value),
+                style: styles.webDateInput as unknown as object,
+              })}
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.86}
+              style={styles.inlineInputButton}
+              onPress={() => setShowDatePicker(true)}
+            >
+              <Text style={[styles.inlineInputText, !repairDraft.expectedDeliveryDate && styles.inlineInputPlaceholder]}>
+                {repairDraft.expectedDeliveryDate || 'Select expected delivery date'}
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
+        {Platform.OS !== 'web' && showDatePicker ? (
+          <View style={styles.pickerWrap}>
+            <DateTimePicker
+              value={expectedDeliveryDateValue}
+              mode="date"
+              display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+              minimumDate={new Date()}
+              onChange={handleExpectedDeliveryDateChange}
+            />
+          </View>
+        ) : null}
 
         <SectionTitle title="Remarks" />
         <TextInput
@@ -428,11 +534,42 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  inlineInput: {
+  inlineInputButton: {
     flex: 1,
     marginLeft: 10,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  inlineInputText: {
     fontSize: 13,
     color: '#1F2430',
+  },
+  inlineInputPlaceholder: {
+    color: '#9CA3AF',
+  },
+  webDateInputWrap: {
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  webDateInput: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: 'transparent',
+    opacity: 0,
+    pointerEvents: 'none',
+  },
+  pickerWrap: {
+    marginTop: 8,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    overflow: 'hidden',
   },
   remarksInput: {
     minHeight: 120,

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { OrderPlacementRecord, RepairRecord, RepairScope } from '@/lib/api';
 
 type RepairDraft = {
@@ -36,21 +36,25 @@ export function RepairProvider({ children }: { children: React.ReactNode }) {
   const [repairDraft, setRepairDraft] = useState<RepairDraft>(defaultRepairDraft);
   const [createdRecord, setCreatedRecord] = useState<RepairRecord | null>(null);
 
+  const updateRepairDraft = useCallback((patch: Partial<RepairDraft>) => {
+    setRepairDraft((current) => ({ ...current, ...patch }));
+  }, []);
+
+  const reset = useCallback(() => {
+    setSelectedOrder(null);
+    setRepairDraft(defaultRepairDraft);
+    setCreatedRecord(null);
+  }, []);
+
   const value = useMemo<RepairContextType>(() => ({
     selectedOrder,
     repairDraft,
     createdRecord,
     setSelectedOrder,
-    updateRepairDraft: (patch) => {
-      setRepairDraft((current) => ({ ...current, ...patch }));
-    },
+    updateRepairDraft,
     setCreatedRecord,
-    reset: () => {
-      setSelectedOrder(null);
-      setRepairDraft(defaultRepairDraft);
-      setCreatedRecord(null);
-    },
-  }), [createdRecord, repairDraft, selectedOrder]);
+    reset,
+  }), [createdRecord, repairDraft, reset, selectedOrder, updateRepairDraft]);
 
   return (
     <RepairContext.Provider value={value}>

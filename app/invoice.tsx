@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { router, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, Image, Linking, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, Alert, BackHandler, Image, Linking, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { CreditCard, MapPin, ShoppingBag, UserRound, Wallet, MessageCircleMore } from 'lucide-react-native';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -245,6 +245,24 @@ export default function InvoiceScreen() {
     logoUri: Platform.OS === 'web' ? getAssetUri(brandLogo) : undefined,
   });
 
+  const handleExitCompletedOrder = useCallback(() => {
+    resetDraft();
+    router.replace('/(tabs)');
+  }, [resetDraft]);
+
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        handleExitCompletedOrder();
+        return true;
+      });
+
+      return () => {
+        subscription.remove();
+      };
+    }, [handleExitCompletedOrder])
+  );
+
   const shareInvoicePdfFile = async () => {
     const pdfBytes = await buildPdfBytes();
     const fileName = `${resolvedOrderId || 'invoice'}.pdf`;
@@ -458,10 +476,7 @@ export default function InvoiceScreen() {
               isCompact && styles.actionButtonCompact,
               stackActionButtons && styles.actionButtonStacked,
             ]}
-            onPress={() => {
-              resetDraft();
-              router.replace('/(tabs)');
-            }}
+            onPress={handleExitCompletedOrder}
             activeOpacity={0.88}
           >
             <Text style={styles.homeButtonText}>Go to Home</Text>

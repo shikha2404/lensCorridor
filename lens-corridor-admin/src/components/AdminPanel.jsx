@@ -1686,9 +1686,12 @@ const AdminPanel = ({ user, onLogout }) => {
         }
 
         setRepairRequests(
-          Array.isArray(data?.data)
+          (Array.isArray(data?.data)
             ? data.data
             : (Array.isArray(data) ? data : [])
+          ).sort((left, right) => (
+            new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()
+          ))
         )
       } catch (error) {
         if (error.name === 'AbortError') {

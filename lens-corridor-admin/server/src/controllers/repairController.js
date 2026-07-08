@@ -321,7 +321,65 @@ const listRepairs = async (req, res) => {
   }
 };
 
+const cancelRepair = async (req, res) => {
+  try {
+    const repairId = String(req.params?.id || '').trim();
+
+    if (!repairId || !mongoose.Types.ObjectId.isValid(repairId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid repair request ID is required',
+      });
+    }
+
+    const document = await RepairRequest.findById(repairId)
+      .populate('order')
+      .populate('customer')
+      .populate('store');
+
+    if (!document) {
+      return res.status(404).json({
+        success: false,
+        message: 'Repair request not found',
+      });
+    }
+
+    if (document.status === 'Delivered') {
+      return res.status(400).json({
+        success: false,
+        message: 'Delivered repair request cannot be cancelled',
+      });
+    }
+
+    if (document.status === 'Cancelled') {
+      return res.json({
+        success: true,
+        data: mapRepairDetail(document),
+      });
+    }
+
+    document.status = 'Cancelled';
+    await document.save();
+
+    const updatedDocument = await RepairRequest.findById(document._id)
+      .populate('order')
+      .populate('customer')
+      .populate('store');
+
+    res.json({
+      success: true,
+      data: mapRepairDetail(updatedDocument),
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to cancel repair request',
+    });
+  }
+};
+
 module.exports = {
+  cancelRepair,
   createRepair,
   listRepairs,
 };
