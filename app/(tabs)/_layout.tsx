@@ -142,7 +142,7 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="profile"
+        name="notification"
         options={{
           title: 'Notification',
           tabBarIcon: ({ color, focused }) => (
@@ -153,6 +153,12 @@ export default function TabsLayout() {
               icon={<Bell size={tabIconSize} color={color} />}
             />
           ),
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          href: null,
         }}
       />
     </Tabs>

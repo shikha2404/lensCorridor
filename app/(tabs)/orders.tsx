@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { History, Phone, Search } from 'lucide-react-native';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
   fetchOrderPlacements,
   subscribeOrderPlacementUpdates,
@@ -27,28 +28,18 @@ import { useResponsiveMetrics } from '@/lib/responsive';
 let latestOrdersSnapshot: OrderPlacementRecord[] = [];
 let hasHydratedFullOrdersSnapshot = false;
 
-function parseFilterDateInput(value: string) {
-  const normalized = value.trim();
+function formatFilterDate(date: Date) {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}-${month}-${year}`;
+}
 
-  if (!normalized) {
-    return null;
-  }
-
-  let match = normalized.match(/^(\d{4})[-/](\d{2})[-/](\d{2})$/);
-  if (match) {
-    const [, year, month, day] = match;
-    const parsed = new Date(Number(year), Number(month) - 1, Number(day));
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  }
-
-  match = normalized.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/);
-  if (match) {
-    const [, day, month, year] = match;
-    const parsed = new Date(Number(year), Number(month) - 1, Number(day));
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
-  }
-
-  return null;
+function formatFilterDateForInput(date: Date) {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${year}-${month}-${day}`;
 }
 
 function getStartOfDay(date: Date) {
@@ -59,13 +50,7 @@ function getEndOfDay(date: Date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999).getTime();
 }
 
-function isSameDay(left: Date, right: Date) {
-  return (
-    left.getFullYear() === right.getFullYear()
-    && left.getMonth() === right.getMonth()
-    && left.getDate() === right.getDate()
-  );
-}
+type DateFilterField = 'single';
 
 export default function OrdersScreen() {
   const viewport = useResponsiveMetrics();
@@ -84,9 +69,13 @@ export default function OrdersScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const [selectedDate, setSelectedDate] = useState('');
-  const [rangeFromDate, setRangeFromDate] = useState('');
-  const [rangeToDate, setRangeToDate] = useState('');
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [activeDateField, setActiveDateField] = useState<DateFilterField | null>(null);
+  const webDateInputRef = useRef<{
+    click?: () => void;
+    focus?: () => void;
+    showPicker?: () => void;
+  } | null>(null);
 
   const loadOrders = useCallback((showLoader: boolean) => {
     let active = true;
@@ -243,27 +232,14 @@ export default function OrdersScreen() {
     const normalizedPhone = searchValue.replace(/\D/g, '').slice(-10);
     const isPhoneQuery = /^\d+$/.test(searchValue.trim().replace(/\s+/g, '')) && normalizedPhone.length > 0;
     const suggestionIds = new Set(suggestions.map((suggestion) => suggestion.id));
-    const exactDate = parseFilterDateInput(selectedDate);
-    const fromDate = parseFilterDateInput(rangeFromDate);
-    const toDate = parseFilterDateInput(rangeToDate);
-    const exactStart = exactDate ? getStartOfDay(exactDate) : null;
-    const exactEnd = exactDate ? getEndOfDay(exactDate) : null;
-    const rangeStart = fromDate ? getStartOfDay(fromDate) : null;
-    const rangeEnd = toDate ? getEndOfDay(toDate) : null;
+    const exactStart = selectedDate ? getStartOfDay(selectedDate) : null;
+    const exactEnd = selectedDate ? getEndOfDay(selectedDate) : null;
 
     return orders.filter((item) => {
       const orderTime = new Date(item.createdAt).getTime();
 
       if (exactStart !== null && exactEnd !== null) {
         if (orderTime < exactStart || orderTime > exactEnd) {
-          return false;
-        }
-      } else if (rangeStart !== null || rangeEnd !== null) {
-        if (rangeStart !== null && orderTime < rangeStart) {
-          return false;
-        }
-
-        if (rangeEnd !== null && orderTime > rangeEnd) {
           return false;
         }
       }
@@ -280,7 +256,7 @@ export default function OrdersScreen() {
             || item.orderNumber.toLowerCase().includes(trimmedQuery)
           ));
     });
-  }, [orders, rangeFromDate, rangeToDate, searchValue, selectedDate, suggestions]);
+  }, [orders, searchValue, selectedDate, suggestions]);
 
   const totalPages = Math.max(1, Math.ceil(visibleOrders.length / pageSize));
   const paginatedOrders = useMemo(() => {
@@ -290,45 +266,70 @@ export default function OrdersScreen() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [pageSize, rangeFromDate, rangeToDate, searchValue, selectedDate]);
-
-  const parsedSelectedDate = useMemo(() => parseFilterDateInput(selectedDate), [selectedDate]);
-  const parsedRangeFromDate = useMemo(() => parseFilterDateInput(rangeFromDate), [rangeFromDate]);
-  const parsedRangeToDate = useMemo(() => parseFilterDateInput(rangeToDate), [rangeToDate]);
-  const hasInvalidDateFilter = useMemo(() => (
-    (selectedDate.trim().length > 0 && !parsedSelectedDate)
-    || (rangeFromDate.trim().length > 0 && !parsedRangeFromDate)
-    || (rangeToDate.trim().length > 0 && !parsedRangeToDate)
-    || (
-      parsedRangeFromDate
-      && parsedRangeToDate
-      && getStartOfDay(parsedRangeFromDate) > getStartOfDay(parsedRangeToDate)
-    )
-  ), [parsedRangeFromDate, parsedRangeToDate, parsedSelectedDate, rangeFromDate, rangeToDate, selectedDate]);
+  }, [pageSize, searchValue, selectedDate]);
 
   const dateFilterSummary = useMemo(() => {
-    if (parsedSelectedDate) {
-      return `Filtered for ${parsedSelectedDate.toLocaleDateString('en-GB')}`;
-    }
-
-    if (parsedRangeFromDate && parsedRangeToDate) {
-      if (isSameDay(parsedRangeFromDate, parsedRangeToDate)) {
-        return `Filtered for ${parsedRangeFromDate.toLocaleDateString('en-GB')}`;
-      }
-
-      return `Filtered from ${parsedRangeFromDate.toLocaleDateString('en-GB')} to ${parsedRangeToDate.toLocaleDateString('en-GB')}`;
-    }
-
-    if (parsedRangeFromDate) {
-      return `Showing orders from ${parsedRangeFromDate.toLocaleDateString('en-GB')}`;
-    }
-
-    if (parsedRangeToDate) {
-      return `Showing orders up to ${parsedRangeToDate.toLocaleDateString('en-GB')}`;
+    if (selectedDate) {
+      return `Filtered for ${selectedDate.toLocaleDateString('en-GB')}`;
     }
 
     return '';
-  }, [parsedRangeFromDate, parsedRangeToDate, parsedSelectedDate]);
+  }, [selectedDate]);
+
+  const activePickerValue = useMemo(() => {
+    if (activeDateField === 'single') {
+      return selectedDate ?? new Date();
+    }
+
+    return new Date();
+  }, [activeDateField, selectedDate]);
+
+  const handleDateChange = useCallback((event: DateTimePickerEvent, nextValue?: Date) => {
+    if (!activeDateField) {
+      return;
+    }
+
+    if (event.type === 'dismissed') {
+      setActiveDateField(null);
+      return;
+    }
+
+    if (!nextValue) {
+      return;
+    }
+
+    if (activeDateField === 'single') {
+      setSelectedDate(nextValue);
+    }
+
+    setActiveDateField(null);
+  }, [activeDateField]);
+
+  const handleWebDateChange = useCallback((nextValue: string) => {
+    if (!nextValue) {
+      setSelectedDate(null);
+      return;
+    }
+
+    const parsed = new Date(`${nextValue}T00:00:00`);
+    setSelectedDate(Number.isNaN(parsed.getTime()) ? null : parsed);
+  }, []);
+
+  const openWebDatePicker = useCallback(() => {
+    const input = webDateInputRef.current;
+
+    if (!input) {
+      return;
+    }
+
+    if (typeof input.showPicker === 'function') {
+      input.showPicker();
+      return;
+    }
+
+    input.focus?.();
+    input.click?.();
+  }, []);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -384,90 +385,89 @@ export default function OrdersScreen() {
             {refreshing ? <ActivityIndicator size="small" color={Colors.primary} style={styles.headerSpinner} /> : null}
           </View>
 
-          <View style={[styles.searchWrap, isTablet && styles.searchWrapTablet]}>
-            <Search size={searchIconSize} color="#BABFCB" />
-            <TextInput
-              value={searchValue}
-              onChangeText={setSearchValue}
-              placeholder="Search by customer name or mobile number"
-              placeholderTextColor="#A0A5B1"
-              keyboardType="default"
-              style={[styles.searchInput, isTablet && styles.searchInputTablet]}
-            />
-          </View>
+          <View style={[styles.controlsRow, isTablet && styles.controlsRowTablet]}>
+            <View style={[styles.searchFieldWrap, styles.controlHalf, isTablet && styles.controlHalfTablet, isTablet && styles.searchFieldWrapTablet]}>
+              <Text style={styles.filterLabel}>Search</Text>
+              <View style={[styles.searchWrap, isTablet && styles.searchWrapTablet]}>
+                <Search size={searchIconSize} color="#BABFCB" />
+                <TextInput
+                  value={searchValue}
+                  onChangeText={setSearchValue}
+                  placeholder="Search by customer name or mobile number"
+                  placeholderTextColor="#A0A5B1"
+                  keyboardType="default"
+                  style={[styles.searchInput, isTablet && styles.searchInputTablet]}
+                />
+              </View>
+            </View>
 
-          <View style={[styles.filterPanel, isTablet && styles.filterPanelTablet]}>
-            <View style={styles.filterHeaderRow}>
-              <Text style={[styles.filterTitle, isTablet && styles.filterTitleTablet]}>Date Filters</Text>
-              {(selectedDate || rangeFromDate || rangeToDate) ? (
+            <View style={[styles.dateFieldWrap, styles.controlHalf, isTablet && styles.controlHalfTablet, isTablet && styles.dateFieldWrapTablet]}>
+              <Text style={styles.filterLabel}>Date</Text>
+              {Platform.OS === 'web' ? (
                 <TouchableOpacity
                   activeOpacity={0.86}
-                  onPress={() => {
-                    setSelectedDate('');
-                    setRangeFromDate('');
-                    setRangeToDate('');
-                  }}
+                  style={[styles.filterInputButton, isTablet && styles.filterInputTablet, styles.webDateInputWrap]}
+                  onPress={openWebDatePicker}
                 >
-                  <Text style={styles.clearFilterText}>Clear</Text>
+                  <Text
+                    style={[styles.filterInputText, !selectedDate && styles.filterInputPlaceholder]}
+                    pointerEvents="none"
+                  >
+                    {selectedDate ? formatFilterDate(selectedDate) : 'Select date'}
+                  </Text>
+                  {createElement('input', {
+                    ref: webDateInputRef,
+                    type: 'date',
+                    value: selectedDate ? formatFilterDateForInput(selectedDate) : '',
+                    max: formatFilterDateForInput(new Date()),
+                    onChange: (event: { target: { value: string } }) => handleWebDateChange(event.target.value),
+                    style: styles.webDateInput as unknown as object,
+                  })}
                 </TouchableOpacity>
-              ) : null}
+              ) : (
+                <TouchableOpacity
+                  activeOpacity={0.86}
+                  style={[styles.filterInputButton, isTablet && styles.filterInputTablet]}
+                  onPress={() => setActiveDateField('single')}
+                >
+                  <Text style={[styles.filterInputText, !selectedDate && styles.filterInputPlaceholder]}>
+                    {selectedDate ? formatFilterDate(selectedDate) : 'Select date'}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
-
-            <View style={[styles.filterRow, isTablet && styles.filterRowTablet]}>
-              <View style={[styles.filterField, isTablet && styles.filterFieldTablet]}>
-                <Text style={styles.filterLabel}>Single date</Text>
-                <TextInput
-                  value={selectedDate}
-                  onChangeText={setSelectedDate}
-                  placeholder="DD-MM-YYYY or YYYY-MM-DD"
-                  placeholderTextColor="#A0A5B1"
-                  style={[
-                    styles.filterInput,
-                    isTablet && styles.filterInputTablet,
-                    selectedDate.trim().length > 0 && !parsedSelectedDate && styles.filterInputError,
-                  ]}
-                />
-              </View>
-
-              <View style={[styles.filterField, isTablet && styles.filterFieldTablet]}>
-                <Text style={styles.filterLabel}>From date</Text>
-                <TextInput
-                  value={rangeFromDate}
-                  onChangeText={setRangeFromDate}
-                  placeholder="DD-MM-YYYY or YYYY-MM-DD"
-                  placeholderTextColor="#A0A5B1"
-                  style={[
-                    styles.filterInput,
-                    isTablet && styles.filterInputTablet,
-                    rangeFromDate.trim().length > 0 && !parsedRangeFromDate && styles.filterInputError,
-                  ]}
-                />
-              </View>
-
-              <View style={[styles.filterField, isTablet && styles.filterFieldTablet, isTablet && styles.filterFieldTabletLast]}>
-                <Text style={styles.filterLabel}>To date</Text>
-                <TextInput
-                  value={rangeToDate}
-                  onChangeText={setRangeToDate}
-                  placeholder="DD-MM-YYYY or YYYY-MM-DD"
-                  placeholderTextColor="#A0A5B1"
-                  style={[
-                    styles.filterInput,
-                    isTablet && styles.filterInputTablet,
-                    rangeToDate.trim().length > 0 && !parsedRangeToDate && styles.filterInputError,
-                  ]}
-                />
-              </View>
-            </View>
-
-            {hasInvalidDateFilter ? (
-              <Text style={styles.filterErrorText}>Enter valid dates and keep the range in the correct order.</Text>
-            ) : dateFilterSummary ? (
-              <Text style={styles.filterSummaryText}>{dateFilterSummary}</Text>
-            ) : (
-              <Text style={styles.filterHintText}>Use a single date or set a date range to narrow order history.</Text>
-            )}
           </View>
+
+          {(selectedDate) ? (
+            <View style={styles.filterMetaRow}>
+              <Text style={styles.filterSummaryText}>{dateFilterSummary}</Text>
+              <TouchableOpacity
+                activeOpacity={0.86}
+                onPress={() => {
+                  setSelectedDate(null);
+                  setActiveDateField(null);
+                }}
+              >
+                <Text style={styles.clearFilterText}>Clear</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {Platform.OS !== 'web' && activeDateField ? (
+            <View style={styles.pickerWrap}>
+              <DateTimePicker
+                value={activePickerValue}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={handleDateChange}
+                maximumDate={new Date()}
+              />
+            </View>
+          ) : (
+            <Text style={styles.filterHintText}>
+              {Platform.OS === 'web' ? 'Click the date field to open the calendar.' : 'Tap date field to open the calendar.'}
+            </Text>
+          )}
 
           {(suggestions.length > 0 || searching) && searchValue.trim().length >= 2 ? (
             <View style={[styles.dropdown, isTablet && styles.dropdownTablet]}>
@@ -737,10 +737,10 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   searchWrapTablet: {
-    minHeight: 54,
+    minHeight: 64,
     borderRadius: 12,
     paddingHorizontal: 14,
-    marginBottom: 16,
+    marginBottom: 0,
   },
   searchInput: {
     flex: 1,
@@ -752,58 +752,48 @@ const styles = StyleSheet.create({
   },
   searchInputTablet: {
     marginLeft: 10,
-    paddingVertical: 14,
+    paddingVertical: 18,
   },
-  filterPanel: {
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#E6EAF1',
-    backgroundColor: '#FFFFFF',
-    padding: 12,
-    marginBottom: 14,
+  controlsRow: {
+    width: '100%',
+    marginBottom: 10,
   },
-  filterPanelTablet: {
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 18,
+  controlsRowTablet: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
   },
-  filterHeaderRow: {
+  controlHalf: {
+    width: '100%',
+  },
+  controlHalfTablet: {
+    flex: 1,
+  },
+  searchFieldWrap: {
+    width: '100%',
+    marginBottom: 12,
+  },
+  searchFieldWrapTablet: {
+    marginBottom: 0,
+  },
+  dateFieldWrap: {
+    width: '100%',
+    marginBottom: 12,
+  },
+  dateFieldWrapTablet: {
+    marginBottom: 0,
+    marginLeft: 10,
+  },
+  filterMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  filterTitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#252A33',
-  },
-  filterTitleTablet: {
-    fontSize: 16,
+    marginTop: 2,
+    marginBottom: 4,
   },
   clearFilterText: {
     fontSize: 12.5,
     fontWeight: '600',
     color: Colors.primary,
-  },
-  filterRow: {
-    width: '100%',
-  },
-  filterRowTablet: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  filterField: {
-    width: '100%',
-    marginBottom: 10,
-  },
-  filterFieldTablet: {
-    flex: 1,
-    marginBottom: 0,
-    marginRight: 10,
-  },
-  filterFieldTabletLast: {
-    marginRight: 0,
   },
   filterLabel: {
     fontSize: 11.5,
@@ -811,15 +801,19 @@ const styles = StyleSheet.create({
     color: '#5E6675',
     marginBottom: 6,
   },
-  filterInput: {
+  filterInputButton: {
     minHeight: 40,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: '#E1E5EE',
     backgroundColor: '#FDFEFF',
     paddingHorizontal: 12,
-    fontSize: 12.5,
-    color: '#1F2430',
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  webDateInputWrap: {
+    position: 'relative',
+    overflow: 'hidden',
   },
   filterInputTablet: {
     minHeight: 48,
@@ -827,40 +821,54 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     paddingHorizontal: 14,
   },
-  filterInputError: {
-    borderColor: Colors.error,
-    backgroundColor: '#FFF4F4',
+  filterInputText: {
+    fontSize: 12.5,
+    color: '#1F2430',
+  },
+  webDateInput: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: 'transparent',
+    opacity: 0,
+    pointerEvents: 'none',
+  },
+  filterInputPlaceholder: {
+    color: '#A0A5B1',
+  },
+  pickerWrap: {
+    marginTop: 6,
+    marginBottom: 8,
+    borderRadius: 14,
+    backgroundColor: '#F7F9FD',
+    overflow: 'hidden',
   },
   filterHintText: {
-    marginTop: 10,
+    marginBottom: 10,
     fontSize: 11.5,
     color: '#7B8190',
+    textAlign: 'center',
   },
   filterSummaryText: {
-    marginTop: 10,
     fontSize: 11.5,
     color: Colors.primary,
     fontWeight: '500',
   },
-  filterErrorText: {
-    marginTop: 10,
-    fontSize: 11.5,
-    color: Colors.error,
-  },
   dropdown: {
-    position: 'absolute',
-    top: 178,
-    right: 0,
-    left: 0,
     backgroundColor: Colors.white,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E6EAF1',
+    marginBottom: 12,
     ...Shadow.md,
   },
-  dropdownTablet: {
-    top: 224,
-  },
+  dropdownTablet: {},
   dropdownItem: {
     paddingHorizontal: 12,
     paddingVertical: 10,
