@@ -25,7 +25,8 @@ const screenTitles = {
   orders: 'Order Management',
   'order-details': 'Order Details',
   cash: 'Payments',
-  returns: 'Return / Refund Management',
+  returns: 'Return / Exchange Management',
+  repairs: 'Repair Ticket Management',
   reports: 'Reports Center',
 }
 
@@ -44,6 +45,7 @@ const routeScreenMap = {
   '/orders': { screen: 'orders' },
   '/payments': { screen: 'cash' },
   '/returns': { screen: 'returns' },
+  '/repairs': { screen: 'repairs' },
   '/reports': { screen: 'reports' },
 }
 
@@ -98,6 +100,7 @@ const destinationRouteMap = {
   orders: '/orders',
   cash: '/payments',
   returns: '/returns',
+  repairs: '/repairs',
   reports: '/reports',
   'lens-category': '/masters/lens-category',
   'lens-type': '/masters/lens-type',
@@ -111,6 +114,8 @@ const buildEmployeeEditRoute = (employeeId) => `/employees/edit/${encodeURICompo
 const buildStoreEditRoute = (storeId) => `/stores/edit/${encodeURIComponent(storeId)}`
 const buildOrderDetailsRoute = (orderId) => `/orders/${encodeURIComponent(orderId)}`
 const ORDER_DATA_CACHE_TTL_MS = 30 * 1000
+const RETURN_STATUS_OPTIONS = ['Requested', 'Approved', 'Rejected', 'Completed']
+const REPAIR_STATUS_OPTIONS = ['Requested', 'In Progress', 'Ready', 'Delivered', 'Cancelled']
 let cachedAdminOrders = []
 let cachedAdminOrdersAt = 0
 
@@ -240,11 +245,12 @@ const navConfig = [
   { key: 'customers', label: 'Customers', icon: 'CU' },
   { key: 'orders', label: 'Orders', icon: 'OR' },
   { key: 'cash', label: 'Payments', icon: 'CA' },
-  { key: 'returns', label: 'Returns', icon: 'RT' },
+  { key: 'returns', label: 'Returns / Exchange', icon: 'RT' },
+  { key: 'repairs', label: 'Repairs', icon: 'RY' },
   { key: 'reports', label: 'Reports', icon: 'RP' },
 ]
 
-const managerVisibleNavKeys = ['dashboard', 'employees', 'customers', 'orders', 'cash', 'returns', 'reports']
+const managerVisibleNavKeys = ['dashboard', 'employees', 'customers', 'orders', 'cash', 'returns', 'repairs', 'reports']
 const managerAllowedScreens = new Set([
   'dashboard',
   'stores',
@@ -256,6 +262,7 @@ const managerAllowedScreens = new Set([
   'order-details',
   'cash',
   'returns',
+  'repairs',
   'reports',
 ])
 
@@ -2026,6 +2033,100 @@ const AdminPanel = ({ user, onLogout }) => {
     }
   }
 
+  const handleReturnRequestStatusUpdate = async (request, status) => {
+    if (isReadOnlyUser) {
+      setReturnRequestsError('Managers have view-only access.')
+      return
+    }
+
+    if (!request?.id || !status || request.status === status) {
+      return
+    }
+
+    const token = localStorage.getItem('adminToken')
+
+    if (!token) {
+      handleUnauthorizedSession()
+      return
+    }
+
+    try {
+      const response = await fetch(`${adminBaseUrl}/api/returns/${request.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ status }),
+      })
+
+      const data = await response.json().catch(() => null)
+
+      if (response.status === 401) {
+        handleUnauthorizedSession()
+        return
+      }
+
+      if (!response.ok || !data?.data) {
+        throw new Error(data?.message || 'Failed to update request status')
+      }
+
+      setReturnRequests((current) => current.map((item) => (
+        item.id === request.id ? data.data : item
+      )))
+      setReturnRequestsError('')
+    } catch (error) {
+      setReturnRequestsError(error.message || 'Failed to update request status')
+    }
+  }
+
+  const handleRepairRequestStatusUpdate = async (request, status) => {
+    if (isReadOnlyUser) {
+      setRepairRequestsError('Managers have view-only access.')
+      return
+    }
+
+    if (!request?.id || !status || request.status === status) {
+      return
+    }
+
+    const token = localStorage.getItem('adminToken')
+
+    if (!token) {
+      handleUnauthorizedSession()
+      return
+    }
+
+    try {
+      const response = await fetch(`${adminBaseUrl}/api/repairs/${request.id}/status`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ status }),
+      })
+
+      const data = await response.json().catch(() => null)
+
+      if (response.status === 401) {
+        handleUnauthorizedSession()
+        return
+      }
+
+      if (!response.ok || !data?.data) {
+        throw new Error(data?.message || 'Failed to update repair status')
+      }
+
+      setRepairRequests((current) => current.map((item) => (
+        item.id === request.id ? data.data : item
+      )))
+      setRepairRequestsError('')
+    } catch (error) {
+      setRepairRequestsError(error.message || 'Failed to update repair status')
+    }
+  }
+
   const handleOrderPaymentCollection = async (order) => {
     if (isReadOnlyUser) {
       setPaymentCollectionMessage('Managers have view-only access.')
@@ -3787,226 +3888,257 @@ const AdminPanel = ({ user, onLogout }) => {
             </Screen>
 
             <Screen active={activeScreen === 'returns'} id="returns">
-              <div className="section-grid two-col">
-                <section className="panel">
-                  <div className="panel-head">
+              <div className="service-workspace">
+                <section className="panel service-suite service-suite--returns">
+                  <div className="service-suite__hero">
                     <div>
-                      <p className="eyebrow">Return / exchange management</p>
-                      <h4>Return and exchange requests</h4>
+                      <p className="eyebrow">Return and exchange desk</p>
+                      <h4>Handle refunds, exchanges, and settlements</h4>
+                      <small>Track customer requests separately from repair flow so decisions, payout values, and approvals stay easier to manage.</small>
+                    </div>
+                    <div className="service-suite__badges">
+                      <span className="pill">{returnRequests.length} active requests</span>
+                      <span className="pill">{isReadOnlyUser ? 'View only access' : 'Live update enabled'}</span>
                     </div>
                   </div>
-                  <div className="request-list">
-                    {returnRequestsLoading ? (
-                      <div className="empty-state">
-                        <strong>Loading return requests...</strong>
-                        <small>Please wait while we fetch the latest requests.</small>
-                      </div>
-                    ) : null}
-                    {!returnRequestsLoading && returnRequestsError ? (
-                      <div className="empty-state">
-                        <strong>{returnRequestsError}</strong>
-                        <small>We could not load return orders right now.</small>
-                      </div>
-                    ) : null}
-                    {!returnRequestsLoading && !returnRequestsError && returnRequests.length === 0 ? (
-                      <div className="empty-state">
-                        <strong>No return or exchange requests yet</strong>
-                        <small>Requests will appear here once they are created from the app.</small>
-                      </div>
-                    ) : null}
-                    {!returnRequestsLoading && !returnRequestsError && returnRequests.map((request) => (
-                      <article className="request-card" key={request.id}>
-                        <div className="request-card__header">
-                          <div>
-                            <p className="request-card__eyebrow">{request.type === 'exchange' ? 'Exchange' : 'Return'}</p>
-                            <h5>{request.customerName || 'Customer'}</h5>
-                          </div>
-                          <StatusBadge tone={getStatusTone(request.status)}>{request.status}</StatusBadge>
-                        </div>
-                        <div className="request-card__meta">
-                          <div>
-                            <span>Request ID</span>
-                            <strong>{request.id.slice(-8).toUpperCase()}</strong>
-                          </div>
-                          <div>
-                            <span>Order</span>
-                            <strong>{request.orderNumber || '-'}</strong>
-                          </div>
-                          <div>
-                            <span>Date</span>
-                            <strong>{formatOrderDate(request.createdAt)}</strong>
-                          </div>
-                          <div>
-                            <span>Store</span>
-                            <strong>{request.storeName || 'Store not assigned'}</strong>
-                          </div>
-                        </div>
-                        <div className="request-card__body">
-                          <div className="request-card__detail">
-                            <span>Reason</span>
-                            <strong>{request.reason || '-'}</strong>
-                            <small>{request.customerPhone || 'Phone not available'}</small>
-                          </div>
-                          <div className="request-card__detail">
-                            <span>Settlement</span>
-                            <strong>
-                              {request.settlementType === 'collect'
-                                ? 'Collect'
-                                : request.settlementType === 'refund'
-                                  ? 'Refund'
-                                  : 'Even'}
-                            </strong>
-                            <small>{formatCurrency(request.settlementAmount ?? request.totalRefundAmount)}</small>
-                          </div>
-                          <div className="request-card__detail">
-                            <span>Items</span>
-                            <strong>{request.itemCount} item{request.itemCount === 1 ? '' : 's'}</strong>
-                            <small>{request.orderDate || formatOrderDate(request.orderCreatedAt)}</small>
-                          </div>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                </section>
 
-                <section className="panel detail-panel">
-                  <p className="eyebrow">Request analytics</p>
-                  <h4>Quick summary</h4>
-                  <div className="mini-grid">
+                  <div className="service-metric-grid">
                     <MiniCard label="Requested" value={String(returnSummary.requested)} />
                     <MiniCard label="Approved" value={String(returnSummary.approved)} />
                     <MiniCard label="Completed" value={String(returnSummary.completed)} />
                     <MiniCard label="Rejected" value={String(returnSummary.rejected)} />
                   </div>
-                  <div className="task-list" style={{ marginTop: '18px' }}>
-                    <div className="task-item">
-                      <strong>Total settlement value</strong>
-                      <small>{formatCurrency(returnSummary.totalRefundAmount)}</small>
-                    </div>
-                    <div className="task-item">
-                      <strong>Total requests</strong>
-                      <small>{returnRequests.length} request{returnRequests.length === 1 ? '' : 's'}</small>
-                    </div>
-                    <div className="task-item">
-                      <strong>How to read this</strong>
-                      <small>Each card shows who requested it, why, the order reference, and whether you need to refund, collect, or settle evenly.</small>
-                    </div>
+
+                  <div className="service-suite__body">
+                    <section className="service-card">
+                      <div className="panel-head">
+                        <div>
+                          <p className="eyebrow">Request queue</p>
+                          <h4>Return and exchange requests</h4>
+                        </div>
+                      </div>
+                      <div className="request-list">
+                        {returnRequestsLoading ? (
+                          <div className="empty-state">
+                            <strong>Loading return requests...</strong>
+                            <small>Please wait while we fetch the latest requests.</small>
+                          </div>
+                        ) : null}
+                        {!returnRequestsLoading && returnRequestsError ? (
+                          <div className="empty-state">
+                            <strong>{returnRequestsError}</strong>
+                            <small>We could not load return orders right now.</small>
+                          </div>
+                        ) : null}
+                        {!returnRequestsLoading && !returnRequestsError && returnRequests.length === 0 ? (
+                          <div className="empty-state">
+                            <strong>No return or exchange requests yet</strong>
+                            <small>Requests will appear here once they are created from the app.</small>
+                          </div>
+                        ) : null}
+                        {!returnRequestsLoading && !returnRequestsError && returnRequests.map((request) => (
+                          <article className="request-card" key={request.id}>
+                            <div className="request-card__header">
+                              <div>
+                                <p className="request-card__eyebrow">{request.type === 'exchange' ? 'Exchange' : 'Return'}</p>
+                                <h5>{request.customerName || 'Customer'}</h5>
+                              </div>
+                              <StatusBadge tone={getStatusTone(request.status)}>{request.status}</StatusBadge>
+                            </div>
+                            <div className="request-card__meta">
+                              <div>
+                                <span>Request ID</span>
+                                <strong>{request.id.slice(-8).toUpperCase()}</strong>
+                              </div>
+                              <div>
+                                <span>Order</span>
+                                <strong>{request.orderNumber || '-'}</strong>
+                              </div>
+                              <div>
+                                <span>Date</span>
+                                <strong>{formatOrderDate(request.createdAt)}</strong>
+                              </div>
+                              <div>
+                                <span>Store</span>
+                                <strong>{request.storeName || 'Store not assigned'}</strong>
+                              </div>
+                            </div>
+                            <div className="request-card__body">
+                              <div className="request-card__detail">
+                                <span>Reason</span>
+                                <strong>{request.reason || '-'}</strong>
+                                <small>{request.customerPhone || 'Phone not available'}</small>
+                              </div>
+                              <div className="request-card__detail">
+                                <span>Settlement</span>
+                                <strong>
+                                  {request.settlementType === 'collect'
+                                    ? 'Collect'
+                                    : request.settlementType === 'refund'
+                                      ? 'Refund'
+                                      : 'Even'}
+                                </strong>
+                                <small>{formatCurrency(request.settlementAmount ?? request.totalRefundAmount)}</small>
+                              </div>
+                              <div className="request-card__detail">
+                                <span>Items</span>
+                                <strong>{request.itemCount} item{request.itemCount === 1 ? '' : 's'}</strong>
+                                <small>{request.orderDate || formatOrderDate(request.orderCreatedAt)}</small>
+                              </div>
+                            </div>
+                            <div className="request-card__body request-card__body--action">
+                              <div className="request-card__detail">
+                                <span>Status update</span>
+                                <strong>{isReadOnlyUser ? 'View only' : 'Change request status'}</strong>
+                                <small>{isReadOnlyUser ? 'Managers cannot modify request status.' : 'Updates are saved immediately.'}</small>
+                              </div>
+                              <div className="request-card__detail request-card__select">
+                                <select
+                                  className="input filled"
+                                  disabled={isReadOnlyUser}
+                                  onChange={(event) => handleReturnRequestStatusUpdate(request, event.target.value)}
+                                  value={request.status || 'Requested'}
+                                >
+                                  {RETURN_STATUS_OPTIONS.map((statusOption) => (
+                                    <option key={statusOption} value={statusOption}>{statusOption}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    </section>
+
                   </div>
                 </section>
               </div>
+            </Screen>
 
-              <div className="section-grid two-col" style={{ marginTop: '18px' }}>
-                <section className="panel">
-                  <div className="panel-head">
+            <Screen active={activeScreen === 'repairs'} id="repairs">
+              <div className="service-workspace">
+                <section className="panel service-suite service-suite--repairs">
+                  <div className="service-suite__hero">
                     <div>
-                      <p className="eyebrow">Repair management</p>
-                      <h4>Repair tickets</h4>
+                      <p className="eyebrow">Repair service desk</p>
+                      <h4>Track ticket progress, ETA, and invoice actions</h4>
+                      <small>Repair tickets stay in a dedicated section so store teams can update work stages without mixing them with return decisions.</small>
+                    </div>
+                    <div className="service-suite__badges">
+                      <span className="pill">{repairRequests.length} open tickets</span>
+                      <span className="pill">{formatCurrency(repairSummary.remainingAmount)} pending collection</span>
                     </div>
                   </div>
-                  <div className="orders-table-shell">
-                    <table className="orders-table listing-table listing-table--repair">
-                      <thead>
-                        <tr>
-                          <th>Ticket</th>
-                          <th>Order</th>
-                          <th>Customer / Store</th>
-                          <th>Issue</th>
-                          <th>Estimate / Status</th>
-                          <th>Invoice</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {repairRequestsLoading ? (
-                          <tr>
-                            <td colSpan="6">
-                              <strong className="table-cell-primary">Loading repair tickets...</strong>
-                            </td>
-                          </tr>
-                        ) : null}
-                        {!repairRequestsLoading && repairRequestsError ? (
-                          <tr>
-                            <td colSpan="5">
-                              <strong className="table-cell-primary">{repairRequestsError}</strong>
-                              <small className="table-cell-secondary">We could not load repair requests right now.</small>
-                            </td>
-                            <td><StatusBadge tone="warning">Error</StatusBadge></td>
-                          </tr>
-                        ) : null}
-                        {!repairRequestsLoading && !repairRequestsError && repairRequests.length === 0 ? (
-                          <tr>
-                            <td colSpan="5">
-                              <strong className="table-cell-primary">No repair tickets yet</strong>
-                              <small className="table-cell-secondary">Repair requests from the app will appear here.</small>
-                            </td>
-                            <td><StatusBadge tone="neutral">Empty</StatusBadge></td>
-                          </tr>
-                        ) : null}
-                        {!repairRequestsLoading && !repairRequestsError && repairRequests.map((request) => (
-                          <tr className="orders-data-row" key={request.id}>
-                            <td>
-                              <strong className="table-cell-primary">{request.referenceNumber || request.id.slice(-8).toUpperCase()}</strong>
-                              <small className="table-cell-secondary">{formatOrderDate(request.createdAt)}</small>
-                            </td>
-                            <td>
-                              <strong className="table-cell-primary">{request.orderNumber || '-'}</strong>
-                              <small className="table-cell-secondary">{request.orderDate || formatOrderDate(request.orderCreatedAt)}</small>
-                            </td>
-                            <td>
-                              <strong className="table-cell-primary">{request.customerName || 'Customer'}</strong>
-                              <small className="table-cell-secondary">{request.storeName || 'Store not assigned'}</small>
-                            </td>
-                            <td>
-                              <strong className="table-cell-primary">{request.issueType || '-'}</strong>
-                              <small className="table-cell-secondary">
-                                {`${String(request.repairScope || 'full-product').replace('-', ' ')}${request.expectedDeliveryDate ? ` | ETA ${formatOrderDate(request.expectedDeliveryDate)}` : ''}`}
-                              </small>
-                            </td>
-                            <td>
-                              <strong className="table-cell-primary">
-                                {`Est. ${formatCurrency(request.estimatedAmount)} | Bal. ${formatCurrency(request.remainingAmount)}`}
-                              </strong>
-                              <small className="table-cell-secondary">
-                                <StatusBadge tone={getStatusTone(request.status)}>{request.status}</StatusBadge>
-                              </small>
-                            </td>
-                            <td>
-                              <button
-                                className="ghost-btn"
-                                onClick={() => downloadRepairInvoice(request)}
-                                type="button"
-                              >
-                                Generate Invoice
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
 
-                <section className="panel detail-panel">
-                  <p className="eyebrow">Repair analytics</p>
-                  <h4>Current repair snapshot</h4>
-                  <div className="mini-grid">
+                  <div className="service-metric-grid">
                     <MiniCard label="Requested" value={String(repairSummary.requested)} />
                     <MiniCard label="In Progress" value={String(repairSummary.inProgress)} />
                     <MiniCard label="Ready" value={String(repairSummary.ready)} />
                     <MiniCard label="Delivered" value={String(repairSummary.delivered)} />
                   </div>
-                  <div className="task-list" style={{ marginTop: '18px' }}>
-                    <div className="task-item">
-                      <strong>Total estimated value</strong>
-                      <small>{formatCurrency(repairSummary.estimatedAmount)}</small>
-                    </div>
-                    <div className="task-item">
-                      <strong>Pending collection</strong>
-                      <small>{formatCurrency(repairSummary.remainingAmount)}</small>
-                    </div>
-                    <div className="task-item">
-                      <strong>Total tickets</strong>
-                      <small>{repairRequests.length} ticket{repairRequests.length === 1 ? '' : 's'}</small>
-                    </div>
+
+                  <div className="service-suite__body">
+                    <section className="service-card">
+                      <div className="panel-head">
+                        <div>
+                          <p className="eyebrow">Ticket queue</p>
+                          <h4>Repair tickets</h4>
+                        </div>
+                      </div>
+                      <div className="orders-table-shell">
+                        <table className="orders-table listing-table listing-table--repair">
+                          <thead>
+                            <tr>
+                              <th>Ticket</th>
+                              <th>Order</th>
+                              <th>Customer / Store</th>
+                              <th>Issue</th>
+                              <th>Estimate / Status</th>
+                              <th>Invoice</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {repairRequestsLoading ? (
+                              <tr>
+                                <td colSpan="6">
+                                  <strong className="table-cell-primary">Loading repair tickets...</strong>
+                                </td>
+                              </tr>
+                            ) : null}
+                            {!repairRequestsLoading && repairRequestsError ? (
+                              <tr>
+                                <td colSpan="5">
+                                  <strong className="table-cell-primary">{repairRequestsError}</strong>
+                                  <small className="table-cell-secondary">We could not load repair requests right now.</small>
+                                </td>
+                                <td><StatusBadge tone="warning">Error</StatusBadge></td>
+                              </tr>
+                            ) : null}
+                            {!repairRequestsLoading && !repairRequestsError && repairRequests.length === 0 ? (
+                              <tr>
+                                <td colSpan="5">
+                                  <strong className="table-cell-primary">No repair tickets yet</strong>
+                                  <small className="table-cell-secondary">Repair requests from the app will appear here.</small>
+                                </td>
+                                <td><StatusBadge tone="neutral">Empty</StatusBadge></td>
+                              </tr>
+                            ) : null}
+                            {!repairRequestsLoading && !repairRequestsError && repairRequests.map((request) => (
+                              <tr className="orders-data-row" key={request.id}>
+                                <td>
+                                  <strong className="table-cell-primary">{request.referenceNumber || request.id.slice(-8).toUpperCase()}</strong>
+                                  <small className="table-cell-secondary">{formatOrderDate(request.createdAt)}</small>
+                                </td>
+                                <td>
+                                  <strong className="table-cell-primary">{request.orderNumber || '-'}</strong>
+                                  <small className="table-cell-secondary">{request.orderDate || formatOrderDate(request.orderCreatedAt)}</small>
+                                </td>
+                                <td>
+                                  <strong className="table-cell-primary">{request.customerName || 'Customer'}</strong>
+                                  <small className="table-cell-secondary">{request.storeName || 'Store not assigned'}</small>
+                                </td>
+                                <td>
+                                  <strong className="table-cell-primary">{request.issueType || '-'}</strong>
+                                  <small className="table-cell-secondary">
+                                    {`${String(request.repairScope || 'full-product').replace('-', ' ')}${request.expectedDeliveryDate ? ` | ETA ${formatOrderDate(request.expectedDeliveryDate)}` : ''}`}
+                                  </small>
+                                </td>
+                                <td>
+                                  <strong className="table-cell-primary">
+                                    {`Est. ${formatCurrency(request.estimatedAmount)} | Bal. ${formatCurrency(request.remainingAmount)}`}
+                                  </strong>
+                                  <small className="table-cell-secondary">
+                                    <StatusBadge tone={getStatusTone(request.status)}>{request.status}</StatusBadge>
+                                  </small>
+                                  <div style={{ marginTop: '10px' }}>
+                                    <select
+                                      className="input filled"
+                                      disabled={isReadOnlyUser}
+                                      onChange={(event) => handleRepairRequestStatusUpdate(request, event.target.value)}
+                                      value={request.status || 'Requested'}
+                                    >
+                                      {REPAIR_STATUS_OPTIONS.map((statusOption) => (
+                                        <option key={statusOption} value={statusOption}>{statusOption}</option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </td>
+                                <td>
+                                  <button
+                                    className="ghost-btn"
+                                    onClick={() => downloadRepairInvoice(request)}
+                                    type="button"
+                                  >
+                                    Generate Invoice
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </section>
+
                   </div>
                 </section>
               </div>

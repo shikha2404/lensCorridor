@@ -1,64 +1,114 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Bell, CheckCircle2, CreditCard, Package, Wrench } from 'lucide-react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { Bell, Package, RotateCcw, Wrench } from 'lucide-react-native';
 import { Colors, Shadow } from '@/lib/theme';
 import { useResponsiveMetrics } from '@/lib/responsive';
 import { useTabScreenBottomSpace } from '@/lib/tabBar';
 import { scaleForTablet } from '@/lib/tabletTypography';
+import { fetchNotifications, type AppNotificationRecord } from '@/lib/api';
+import { useOrderFlow } from '@/context/OrderFlowContext';
 
-const DUMMY_NOTIFICATIONS = [
-  {
-    id: 'notif-1',
-    title: 'Order ready for pickup',
-    body: 'Order LC-20260708-0006 is now ready at Shikha store.',
-    time: '5 min ago',
-    icon: Package,
-    tone: '#EAF4FF',
-    accent: '#1C71D8',
-    unread: true,
-  },
-  {
-    id: 'notif-2',
-    title: 'Repair status updated',
-    body: 'Rajesh Kumar repair request has moved to lens fitting stage.',
-    time: '22 min ago',
-    icon: Wrench,
-    tone: '#FFF3E8',
-    accent: '#D97706',
-    unread: true,
-  },
-  {
-    id: 'notif-3',
-    title: 'Partial payment collected',
-    body: 'Rs. 1,400 collected for order LC-20260708-0005 via Cash.',
-    time: '1 hour ago',
-    icon: CreditCard,
-    tone: '#ECFDF3',
-    accent: '#0F9F6E',
-    unread: false,
-  },
-  {
-    id: 'notif-4',
-    title: 'Eye test submitted',
-    body: 'A new eye test record was saved for customer Vidhyayabai.',
-    time: 'Today, 11:40 AM',
-    icon: CheckCircle2,
-    tone: '#EEF2FF',
-    accent: '#4F46E5',
-    unread: false,
-  },
-];
+type NotificationVisual = {
+  icon: typeof Bell;
+  tone: string;
+  accent: string;
+};
+
+function getNotificationVisual(kind: AppNotificationRecord['kind']): NotificationVisual {
+  switch (kind) {
+    case 'repair':
+      return { icon: Wrench, tone: '#FFF3E8', accent: '#D97706' };
+    case 'exchange':
+      return { icon: RotateCcw, tone: '#EEF2FF', accent: '#4F46E5' };
+    case 'return':
+      return { icon: Package, tone: '#EAF4FF', accent: '#1C71D8' };
+    default:
+      return { icon: Bell, tone: '#ECFDF3', accent: '#0F9F6E' };
+  }
+}
+
+function formatNotificationTime(value?: string) {
+  if (!value) {
+    return 'Just now';
+  }
+
+  const date = new Date(value);
+  const timestamp = date.getTime();
+
+  if (Number.isNaN(timestamp)) {
+    return 'Just now';
+  }
+
+  const diffMs = Date.now() - timestamp;
+  const diffMinutes = Math.max(0, Math.floor(diffMs / (1000 * 60)));
+
+  if (diffMinutes < 1) {
+    return 'Just now';
+  }
+
+  if (diffMinutes < 60) {
+    return `${diffMinutes} min ago`;
+  }
+
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) {
+    return `${diffHours} hour${diffHours === 1 ? '' : 's'} ago`;
+  }
+
+  return date.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
 
 export default function NotificationScreen() {
   const viewport = useResponsiveMetrics();
   const isTablet = viewport.isTablet;
   const bottomSafeSpace = useTabScreenBottomSpace(isTablet ? 32 : 20);
+  const { draft } = useOrderFlow();
+  const [notifications, setNotifications] = useState<AppNotificationRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const storeId = draft.store?.id;
+
+  const loadNotifications = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const items = await fetchNotifications({
+        storeId,
+        limit: 30,
+      });
+      setNotifications(items);
+    } catch (loadError) {
+      setNotifications([]);
+      setError(loadError instanceof Error ? loadError.message : 'Failed to load notifications.');
+    } finally {
+      setLoading(false);
+    }
+  }, [storeId]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadNotifications();
+    }, [loadNotifications])
+  );
+
+  const subtitle = useMemo(() => (
+    storeId
+      ? 'Latest updates for the selected store from returns and repairs.'
+      : 'Latest updates from returns and repairs.'
+  ), [storeId]);
 
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
         <Text style={[styles.headerTitle, isTablet && styles.headerTitleTablet]}>Notifications</Text>
         <Text style={[styles.headerSubtext, isTablet && styles.headerSubtextTablet]}>
-          Latest updates from orders, payments, repairs, and eye tests.
+          {subtitle}
         </Text>
       </View>
 
@@ -81,43 +131,72 @@ export default function NotificationScreen() {
             <Text style={[styles.sectionTitle, isTablet && styles.sectionTitleTablet]}>Recent Activity</Text>
           </View>
           <Text style={[styles.sectionCount, isTablet && styles.sectionCountTablet]}>
-            {DUMMY_NOTIFICATIONS.length} notifications
+            {notifications.length} notifications
           </Text>
         </View>
 
-        <View style={styles.list}>
-          {DUMMY_NOTIFICATIONS.map((item) => {
-            const Icon = item.icon;
+        {loading ? (
+          <View style={styles.emptyState}>
+            <ActivityIndicator color={Colors.primary} size="small" />
+            <Text style={styles.emptyStateTitle}>Loading notifications...</Text>
+          </View>
+        ) : null}
 
-            return (
-              <View
-                key={item.id}
-                style={[
-                  styles.card,
-                  isTablet && styles.cardTablet,
-                  item.unread && styles.cardUnread,
-                ]}
-              >
-                <View style={[styles.iconWrap, { backgroundColor: item.tone }]}>
-                  <Icon size={isTablet ? scaleForTablet(18, 20, 22) : 18} color={item.accent} />
-                </View>
+        {!loading && error ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateTitle}>{error}</Text>
+          </View>
+        ) : null}
 
-                <View style={styles.cardBody}>
-                  <View style={styles.cardTopRow}>
-                    <Text style={[styles.cardTitle, isTablet && styles.cardTitleTablet]}>{item.title}</Text>
-                    <Text style={[styles.cardTime, isTablet && styles.cardTimeTablet]}>{item.time}</Text>
+        {!loading && !error && notifications.length === 0 ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyStateTitle}>No notifications yet</Text>
+            <Text style={styles.emptyStateBody}>Admin updates for returns and repairs will appear here.</Text>
+          </View>
+        ) : null}
+
+        {!loading && !error ? (
+          <View style={styles.list}>
+            {notifications.map((item) => {
+              const visual = getNotificationVisual(item.kind);
+              const Icon = visual.icon;
+
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.card,
+                    isTablet && styles.cardTablet,
+                    item.unread && styles.cardUnread,
+                  ]}
+                >
+                  <View style={[styles.iconWrap, { backgroundColor: visual.tone }]}>
+                    <Icon size={isTablet ? scaleForTablet(18, 20, 22) : 18} color={visual.accent} />
                   </View>
 
-                  <Text style={[styles.cardMessage, isTablet && styles.cardMessageTablet]}>
-                    {item.body}
-                  </Text>
+                  <View style={styles.cardBody}>
+                    <View style={styles.cardTopRow}>
+                      <Text style={[styles.cardTitle, isTablet && styles.cardTitleTablet]}>{item.title}</Text>
+                      <Text style={[styles.cardTime, isTablet && styles.cardTimeTablet]}>{formatNotificationTime(item.createdAt)}</Text>
+                    </View>
 
-                  {item.unread ? <View style={styles.unreadDot} /> : null}
+                    <Text style={[styles.cardMessage, isTablet && styles.cardMessageTablet]}>
+                      {item.body}
+                    </Text>
+
+                    {item.store?.name ? (
+                      <Text style={[styles.cardMeta, isTablet && styles.cardMetaTablet]}>
+                        {item.store.name}{item.referenceNumber ? ` • ${item.referenceNumber}` : ''}
+                      </Text>
+                    ) : null}
+
+                    {item.unread ? <View style={styles.unreadDot} /> : null}
+                  </View>
                 </View>
-              </View>
-            );
-          })}
-        </View>
+              );
+            })}
+          </View>
+        ) : null}
       </ScrollView>
     </View>
   );
@@ -186,6 +265,27 @@ const styles = StyleSheet.create({
   list: {
     gap: 12,
   },
+  emptyState: {
+    backgroundColor: Colors.white,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E9EDF4',
+    padding: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    ...Shadow.sm,
+  },
+  emptyStateTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#20242B',
+  },
+  emptyStateBody: {
+    fontSize: 12.5,
+    color: '#737A89',
+    textAlign: 'center',
+  },
   card: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -249,6 +349,15 @@ const styles = StyleSheet.create({
   cardMessageTablet: {
     fontSize: scaleForTablet(13, 14, 14.5),
     lineHeight: scaleForTablet(19, 21, 22),
+  },
+  cardMeta: {
+    marginTop: 8,
+    fontSize: 11.5,
+    color: '#7C8392',
+    fontWeight: '500',
+  },
+  cardMetaTablet: {
+    fontSize: scaleForTablet(12, 12.5, 13),
   },
   unreadDot: {
     position: 'absolute',

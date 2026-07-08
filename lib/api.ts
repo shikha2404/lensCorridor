@@ -303,6 +303,27 @@ export interface RepairRecord {
   status: string;
 }
 
+export interface AppNotificationRecord {
+  id: string;
+  kind: 'repair' | 'return' | 'exchange';
+  title: string;
+  body: string;
+  entityType: 'repair' | 'return';
+  entityId: string;
+  status: string;
+  customerName: string;
+  customerPhone: string;
+  referenceNumber: string;
+  unread: boolean;
+  store?: {
+    id: string;
+    name: string;
+    code: string;
+  } | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 interface SalesmanPinVerificationResponse {
   success?: boolean;
   error?: string;
@@ -1109,4 +1130,30 @@ export async function cancelRepairRequest(id: string): Promise<RepairRecord> {
 
   invalidateCacheByPrefix('repairs:');
   return result.data;
+}
+
+export async function fetchNotifications(input?: {
+  storeId?: string;
+  limit?: number;
+}): Promise<AppNotificationRecord[]> {
+  const url = new URL(`${getApiBaseUrl()}/api/notifications`);
+
+  if (input?.storeId) {
+    url.searchParams.set('storeId', input.storeId);
+  }
+
+  if (input?.limit) {
+    url.searchParams.set('limit', String(input.limit));
+  }
+
+  const result = await fetchJsonWithCache<{ data?: AppNotificationRecord[] } | null>(
+    url.toString(),
+    undefined,
+    {
+      cacheKey: `notifications:${input?.storeId ?? 'all'}:${input?.limit ?? 'default'}`,
+      ttlMs: SEARCH_CACHE_TTL_MS,
+    }
+  );
+
+  return result?.data ?? [];
 }

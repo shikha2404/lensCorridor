@@ -5,6 +5,7 @@ const Customer = require('../models/Customer');
 const ReturnRequest = require('../models/Return');
 const { normalizePhone } = require('./customerController');
 const { getAssignedStoreId, isManagerUser } = require('../utils/accessScope');
+const { createAppNotification } = require('../utils/notificationService');
 
 const padNumber = (value, size) => String(value).padStart(size, '0');
 
@@ -307,7 +308,74 @@ const listReturns = async (req, res) => {
   }
 };
 
+const RETURN_STATUSES = ['Requested', 'Approved', 'Rejected', 'Completed'];
+
+const updateReturnStatus = async (req, res) => {
+  try {
+    const requestId = String(req.params?.id || '').trim();
+    const nextStatus = String(req.body?.status || '').trim();
+
+    if (!requestId || !mongoose.Types.ObjectId.isValid(requestId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid return or exchange request ID is required',
+      });
+    }
+
+    if (!RETURN_STATUSES.includes(nextStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'A valid status is required',
+      });
+    }
+
+    const document = await ReturnRequest.findById(requestId)
+      .populate('order')
+      .populate('customer')
+      .populate('store');
+
+    if (!document) {
+      return res.status(404).json({
+        success: false,
+        message: 'Return or exchange request not found',
+      });
+    }
+
+    document.status = nextStatus;
+    await document.save();
+
+    await createAppNotification({
+      kind: document.type || 'return',
+      title: `${document.type === 'exchange' ? 'Exchange' : 'Return'} request updated`,
+      body: `${document.customerName || 'Customer'} request ${document.referenceNumber || ''} is now ${nextStatus}.`.trim(),
+      entityType: 'return',
+      entityId: document._id,
+      status: nextStatus,
+      storeId: document.store?._id || document.store || null,
+      customerName: document.customerName || '',
+      customerPhone: document.customerPhone || '',
+      referenceNumber: document.referenceNumber || '',
+    });
+
+    const updatedDocument = await ReturnRequest.findById(document._id)
+      .populate('order')
+      .populate('customer')
+      .populate('store');
+
+    res.json({
+      success: true,
+      data: mapReturnRequestSummary(updatedDocument),
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to update return status',
+    });
+  }
+};
+
 module.exports = {
   createReturn,
   listReturns,
+  updateReturnStatus,
 };

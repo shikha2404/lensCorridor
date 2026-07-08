@@ -149,6 +149,7 @@ const orderPlacementRoutes = require('./routes/orderPlacementRoutes');
 const customerRoutes = require('./routes/customerRoutes');
 const returnRoutes = require('./routes/returnRoutes');
 const repairRoutes = require('./routes/repairRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 
 app.use('/api/users', userRoutes);
@@ -165,6 +166,7 @@ app.use('/api/order-placement', orderPlacementRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/returns', returnRoutes);
 app.use('/api/repairs', repairRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 /* =========================
    HEALTH CHECK

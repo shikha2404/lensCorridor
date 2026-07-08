@@ -23,6 +23,7 @@ const protectedAdminPaths = [
   '/orders/:orderId',
   '/payments',
   '/returns',
+  '/repairs',
   '/reports',
 ]
 

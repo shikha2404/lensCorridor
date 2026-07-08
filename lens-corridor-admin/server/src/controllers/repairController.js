@@ -5,6 +5,7 @@ const Customer = require('../models/Customer');
 const RepairRequest = require('../models/Repair');
 const { normalizePhone } = require('./customerController');
 const { getAssignedStoreId, isManagerUser } = require('../utils/accessScope');
+const { createAppNotification } = require('../utils/notificationService');
 
 const padNumber = (value, size) => String(value).padStart(size, '0');
 
@@ -321,6 +322,72 @@ const listRepairs = async (req, res) => {
   }
 };
 
+const REPAIR_STATUSES = ['Requested', 'In Progress', 'Ready', 'Delivered', 'Cancelled'];
+
+const updateRepairStatus = async (req, res) => {
+  try {
+    const repairId = String(req.params?.id || '').trim();
+    const nextStatus = String(req.body?.status || '').trim();
+
+    if (!repairId || !mongoose.Types.ObjectId.isValid(repairId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Valid repair request ID is required',
+      });
+    }
+
+    if (!REPAIR_STATUSES.includes(nextStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'A valid repair status is required',
+      });
+    }
+
+    const document = await RepairRequest.findById(repairId)
+      .populate('order')
+      .populate('customer')
+      .populate('store');
+
+    if (!document) {
+      return res.status(404).json({
+        success: false,
+        message: 'Repair request not found',
+      });
+    }
+
+    document.status = nextStatus;
+    await document.save();
+
+    await createAppNotification({
+      kind: 'repair',
+      title: 'Repair ticket updated',
+      body: `${document.customerName || 'Customer'} repair ticket ${document.referenceNumber || ''} is now ${nextStatus}.`.trim(),
+      entityType: 'repair',
+      entityId: document._id,
+      status: nextStatus,
+      storeId: document.store?._id || document.store || null,
+      customerName: document.customerName || '',
+      customerPhone: document.customerPhone || '',
+      referenceNumber: document.referenceNumber || '',
+    });
+
+    const updatedDocument = await RepairRequest.findById(document._id)
+      .populate('order')
+      .populate('customer')
+      .populate('store');
+
+    res.json({
+      success: true,
+      data: mapRepairSummary(updatedDocument),
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to update repair status',
+    });
+  }
+};
+
 const cancelRepair = async (req, res) => {
   try {
     const repairId = String(req.params?.id || '').trim();
@@ -382,4 +449,5 @@ module.exports = {
   cancelRepair,
   createRepair,
   listRepairs,
+  updateRepairStatus,
 };

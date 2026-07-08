@@ -3016,6 +3016,85 @@ textarea.input {
   gap: 14px;
 }
 
+.service-workspace {
+  display: grid;
+  gap: 20px;
+}
+
+.service-suite {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+  border-radius: 28px;
+  border: 1px solid rgba(26, 111, 212, 0.12);
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.05);
+}
+
+.service-suite--returns {
+  background:
+    radial-gradient(circle at top left, rgba(26, 111, 212, 0.08), transparent 34%),
+    linear-gradient(180deg, rgba(247, 250, 255, 0.96), rgba(255, 255, 255, 0.98));
+}
+
+.service-suite--repairs {
+  background:
+    radial-gradient(circle at top right, rgba(249, 115, 22, 0.08), transparent 34%),
+    linear-gradient(180deg, rgba(255, 250, 245, 0.96), rgba(255, 255, 255, 0.98));
+}
+
+.service-suite__hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(26, 111, 212, 0.1);
+}
+
+.service-suite__hero h4 {
+  margin-bottom: 6px;
+}
+
+.service-suite__hero small {
+  display: block;
+  max-width: 760px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.service-suite__badges {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.service-metric-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.service-suite__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.service-card {
+  padding: 18px;
+  border-radius: 22px;
+  border: 1px solid rgba(26, 111, 212, 0.1);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.04);
+}
+
+.service-card--summary {
+  position: sticky;
+  top: 16px;
+}
+
 .request-card {
   display: grid;
   gap: 16px;
@@ -3090,6 +3169,15 @@ textarea.input {
   gap: 12px;
 }
 
+.request-card__body--action {
+  margin-top: 14px;
+  align-items: flex-end;
+}
+
+.request-card__select {
+  max-width: 220px;
+}
+
 /* Optional cleaner filled input */
 
 .input.filled {
@@ -3148,5 +3236,25 @@ textarea.input.filled {
 
   .request-card__meta {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1180px) {
+  .service-suite__hero,
+  .service-suite__body {
+    grid-template-columns: 1fr;
+    display: grid;
+  }
+
+  .service-suite__badges {
+    justify-content: flex-start;
+  }
+
+  .service-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .service-card--summary {
+    position: static;
   }
 }
