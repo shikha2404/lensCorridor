@@ -74,6 +74,8 @@ function getEndOfDay(date: Date) {
 }
 
 type DateFilterField = 'single';
+type PaymentModeFilter = 'all' | 'Cash' | 'Card' | 'Online';
+type PaymentStatusFilter = 'all' | 'paid' | 'partial';
 
 export default function OrdersScreen() {
   const viewport = useResponsiveMetrics();
@@ -94,6 +96,8 @@ export default function OrdersScreen() {
   const [visibleCount, setVisibleCount] = useState(pageSize);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [activeDateField, setActiveDateField] = useState<DateFilterField | null>(null);
+  const [paymentModeFilter, setPaymentModeFilter] = useState<PaymentModeFilter>('all');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState<PaymentStatusFilter>('all');
   const webDateInputRef = useRef<{
     click?: () => void;
     focus?: () => void;
@@ -272,6 +276,24 @@ export default function OrdersScreen() {
         }
       }
 
+      if (paymentModeFilter !== 'all' && (item.billing.paymentMode || '-') !== paymentModeFilter) {
+        return false;
+      }
+
+      if (paymentStatusFilter === 'paid' && Number(item.billing.remainingAmount ?? 0) > 0) {
+        return false;
+      }
+
+      if (
+        paymentStatusFilter === 'partial'
+        && !(
+          Number(item.billing.paidAmount ?? 0) > 0
+          && Number(item.billing.remainingAmount ?? 0) > 0
+        )
+      ) {
+        return false;
+      }
+
       if ((!isPhoneQuery && trimmedQuery.length < 2) || (isPhoneQuery && normalizedPhone.length < 3)) {
         return true;
       }
@@ -284,11 +306,11 @@ export default function OrdersScreen() {
             || item.orderNumber.toLowerCase().includes(trimmedQuery)
           ));
     });
-  }, [orders, searchValue, selectedDate, suggestions]);
+  }, [orders, paymentModeFilter, paymentStatusFilter, searchValue, selectedDate, suggestions]);
 
   useEffect(() => {
     setVisibleCount(pageSize);
-  }, [pageSize, searchValue, selectedDate]);
+  }, [pageSize, paymentModeFilter, paymentStatusFilter, searchValue, selectedDate]);
 
   const renderedOrders = useMemo(
     () => visibleOrders.slice(0, visibleCount),
@@ -459,6 +481,60 @@ export default function OrdersScreen() {
                   </Text>
                 </TouchableOpacity>
               )}
+            </View>
+          </View>
+
+          <View style={[styles.filterGroupBlock, isTablet && styles.filterGroupBlockTablet]}>
+            <Text style={styles.filterGroupLabel}>Payment Filters</Text>
+            <View style={styles.paymentFilterRow}>
+              <View style={styles.paymentFilterColumn}>
+                <View style={styles.filterSectionPill}>
+                  <Text style={styles.filterSectionPillText}>Mode</Text>
+                </View>
+                <View style={styles.paymentFilterChipRow}>
+                  {([
+                    { key: 'all', label: 'All' },
+                    { key: 'Cash', label: 'Cash' },
+                    { key: 'Card', label: 'Card' },
+                    { key: 'Online', label: 'Online' },
+                  ] as Array<{ key: PaymentModeFilter; label: string }>).map((item) => (
+                    <TouchableOpacity
+                      key={item.key}
+                      style={[styles.filterChip, styles.paymentFilterChip, paymentModeFilter === item.key && styles.filterChipActive]}
+                      activeOpacity={0.86}
+                      onPress={() => setPaymentModeFilter(item.key)}
+                    >
+                      <Text style={[styles.filterChipText, paymentModeFilter === item.key && styles.filterChipTextActive]}>
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              <View style={styles.paymentFilterColumn}>
+                <View style={styles.filterSectionPill}>
+                  <Text style={styles.filterSectionPillText}>Status</Text>
+                </View>
+                <View style={styles.paymentFilterChipRow}>
+                  {([
+                    { key: 'all', label: 'All' },
+                    { key: 'paid', label: 'Paid' },
+                    { key: 'partial', label: 'Partial' },
+                  ] as Array<{ key: PaymentStatusFilter; label: string }>).map((item) => (
+                    <TouchableOpacity
+                      key={item.key}
+                      style={[styles.filterChip, styles.paymentFilterChip, paymentStatusFilter === item.key && styles.filterChipActive]}
+                      activeOpacity={0.86}
+                      onPress={() => setPaymentStatusFilter(item.key)}
+                    >
+                      <Text style={[styles.filterChipText, paymentStatusFilter === item.key && styles.filterChipTextActive]}>
+                        {item.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
             </View>
           </View>
 
@@ -777,6 +853,77 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: 2,
     marginBottom: 4,
+  },
+  filterGroupLabel: {
+    marginBottom: 6,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#5E6675',
+  },
+  filterGroupBlock: {
+    width: '100%',
+  },
+  filterGroupBlockTablet: {
+    flex: 1,
+  },
+  paymentFilterRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+  },
+  paymentFilterColumn: {
+    flex: 1,
+    minWidth: 0,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+  paymentFilterChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  filterChip: {
+    minHeight: 34,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    backgroundColor: '#F8FAFD',
+    borderWidth: 1,
+    borderColor: '#DCE4EF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterChipActive: {
+    backgroundColor: '#EAF2FF',
+    borderColor: Colors.primary,
+  },
+  filterChipText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#556070',
+  },
+  filterChipTextActive: {
+    color: Colors.primary,
+  },
+  paymentFilterChip: {
+    flexGrow: 1,
+  },
+  filterSectionPill: {
+    minHeight: 34,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    backgroundColor: '#EEF2F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterSectionPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#667085',
   },
   clearFilterText: {
     fontSize: 12.5,

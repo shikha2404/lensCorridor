@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  TouchableWithoutFeedback,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -562,23 +563,29 @@ export default function OrderDetailsScreen() {
         animationType="fade"
         onRequestClose={() => setImagePreviewOpen(false)}
       >
-        <View style={styles.imagePreviewOverlay}>
-          <TouchableOpacity
-            style={styles.imagePreviewClose}
-            activeOpacity={0.86}
-            onPress={() => setImagePreviewOpen(false)}
-          >
-            <X size={18} color="#FFFFFF" />
-          </TouchableOpacity>
+        <TouchableWithoutFeedback onPress={() => setImagePreviewOpen(false)}>
+          <View style={styles.imagePreviewOverlay}>
+            <TouchableOpacity
+              style={styles.imagePreviewClose}
+              activeOpacity={0.86}
+              onPress={() => setImagePreviewOpen(false)}
+            >
+              <X size={18} color="#FFFFFF" />
+            </TouchableOpacity>
 
-          {frameImage ? (
-            <Image
-              source={{ uri: frameImage }}
-              resizeMode="contain"
-              style={[styles.imagePreview, isTablet && styles.imagePreviewTablet]}
-            />
-          ) : null}
-        </View>
+            <TouchableWithoutFeedback>
+              <View style={styles.imagePreviewContent}>
+                {frameImage ? (
+                  <Image
+                    source={{ uri: frameImage }}
+                    resizeMode="contain"
+                    style={[styles.imagePreview, isTablet && styles.imagePreviewTablet]}
+                  />
+                ) : null}
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
       </Modal>
 
       <Modal
@@ -1272,6 +1279,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 2,
+  },
+  imagePreviewContent: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   imagePreview: {
     width: '100%',

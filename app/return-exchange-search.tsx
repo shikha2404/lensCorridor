@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -23,6 +23,21 @@ import { useResponsiveMetrics } from '@/lib/responsive';
 let latestReturnExchangeOrdersSnapshot: OrderPlacementRecord[] = [];
 let hasHydratedFullReturnExchangeOrdersSnapshot = false;
 
+function getPaymentStatusLabel(order: OrderPlacementRecord) {
+  const remainingAmount = Number(order.billing.remainingAmount ?? 0);
+  const paidAmount = Number(order.billing.paidAmount ?? 0);
+
+  if (remainingAmount <= 0) {
+    return 'Paid';
+  }
+
+  if (paidAmount > 0) {
+    return 'Partial';
+  }
+
+  return 'Pending';
+}
+
 export default function ReturnExchangeSearchScreen() {
   const { width } = useWindowDimensions();
   const viewport = useResponsiveMetrics();
@@ -35,13 +50,15 @@ export default function ReturnExchangeSearchScreen() {
   } = useReturnExchange();
   const isTablet = viewport.isTablet;
   const initialLoadLimit = viewport.isTablet ? 20 : 12;
-  const pageSize = viewport.isTabletLandscape ? 6 : isTablet ? 5 : 20;
+  const pageSize = viewport.isTabletLandscape ? 6 : isTablet ? 5 : 8;
   const [query, setQuery] = useState('');
   const [orders, setOrders] = useState<OrderPlacementRecord[]>(latestReturnExchangeOrdersSnapshot);
   const [loading, setLoading] = useState(latestReturnExchangeOrdersSnapshot.length === 0);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [visibleCount, setVisibleCount] = useState(pageSize);
+  const [resultsViewportHeight, setResultsViewportHeight] = useState(0);
+  const [resultsContentHeight, setResultsContentHeight] = useState(0);
   const headerDate = useMemo(() => new Date().toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -66,7 +83,7 @@ export default function ReturnExchangeSearchScreen() {
           return;
         }
 
-        fetchOrderPlacements({ limit: 20 })
+        fetchOrderPlacements()
           .then((fullItems) => {
             latestReturnExchangeOrdersSnapshot = fullItems;
             hasHydratedFullReturnExchangeOrdersSnapshot = true;
@@ -138,45 +155,41 @@ export default function ReturnExchangeSearchScreen() {
     ));
   }, [orders, query]);
 
-  const totalPages = Math.max(1, Math.ceil(visibleOrders.length / pageSize));
-  const paginatedOrders = useMemo(() => {
-    if (!isTablet) {
-      return visibleOrders;
-    }
-
-    const startIndex = (currentPage - 1) * pageSize;
-    return visibleOrders.slice(startIndex, startIndex + pageSize);
-  }, [currentPage, isTablet, pageSize, visibleOrders]);
+  const renderedOrders = useMemo(
+    () => visibleOrders.slice(0, visibleCount),
+    [visibleCount, visibleOrders]
+  );
 
   useEffect(() => {
-    setCurrentPage(1);
+    setVisibleCount(pageSize);
   }, [pageSize, query]);
 
+  const handleLoadMore = useCallback(() => {
+    setVisibleCount((current) => {
+      if (current >= visibleOrders.length) {
+        return current;
+      }
+
+      return Math.min(visibleOrders.length, current + pageSize);
+    });
+  }, [pageSize, visibleOrders.length]);
+
   useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
+    if (
+      resultsViewportHeight > 0
+      && resultsContentHeight > 0
+      && resultsContentHeight <= resultsViewportHeight + 24
+      && renderedOrders.length < visibleOrders.length
+    ) {
+      handleLoadMore();
     }
-  }, [currentPage, totalPages]);
-
-  const paginationItems = useMemo(() => {
-    if (!isTablet) {
-      return [];
-    }
-
-    if (totalPages <= 6) {
-      return Array.from({ length: totalPages }, (_, index) => index + 1);
-    }
-
-    if (currentPage <= 3) {
-      return [1, 2, 3, 4, '...', totalPages] as const;
-    }
-
-    if (currentPage >= totalPages - 2) {
-      return [1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages] as const;
-    }
-
-    return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages] as const;
-  }, [currentPage, isTablet, totalPages]);
+  }, [
+    handleLoadMore,
+    renderedOrders.length,
+    resultsContentHeight,
+    resultsViewportHeight,
+    visibleOrders.length,
+  ]);
 
   const handleSelectOrder = (order: OrderPlacementRecord) => {
     setSelectedOrder(order);
@@ -256,8 +269,23 @@ export default function ReturnExchangeSearchScreen() {
               style={styles.resultsScroll}
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
+              onLayout={({ nativeEvent }) => {
+                setResultsViewportHeight(nativeEvent.layout.height);
+              }}
+              onContentSizeChange={(_, height) => {
+                setResultsContentHeight(height);
+              }}
+              onScroll={({ nativeEvent }) => {
+                const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+                const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+
+                if (distanceFromBottom < 120) {
+                  handleLoadMore();
+                }
+              }}
+              scrollEventThrottle={16}
             >
-              {visibleOrders.length ? paginatedOrders.map((order) => {
+              {visibleOrders.length ? renderedOrders.map((order) => {
                 const frameImage = order.frame.images.find((item) => item.image)?.image;
                 const active = selectedOrder?.id === order.id;
                 const orderDate = order.invoiceDate || new Date(order.createdAt).toLocaleDateString('en-GB', {
@@ -265,6 +293,7 @@ export default function ReturnExchangeSearchScreen() {
                   month: 'short',
                   year: 'numeric',
                 });
+                const paymentStatus = getPaymentStatusLabel(order);
 
                 return (
                   <TouchableOpacity
@@ -287,12 +316,31 @@ export default function ReturnExchangeSearchScreen() {
                           <Text style={styles.orderCustomer}>{order.customer.name || 'Customer'}</Text>
                           <Text style={styles.orderDate}>{orderDate}</Text>
                         </View>
-                        <View style={styles.metaPhoneRow}>
-                          <Phone size={11} color={Colors.primary} />
-                          <Text style={styles.metaPhoneText}>{order.customer.phone}</Text>
+                        <View style={styles.orderDetailsRow}>
+                          <View style={styles.orderDetailsLeft}>
+                            <Text style={styles.metaLine}>Invoice: {order.orderNumber}</Text>
+                            <Text style={styles.metaLine}>Order ID: {order.id}</Text>
+                          </View>
+                          <View style={styles.orderDetailsRight}>
+                            <View style={[
+                              styles.paymentStatusBadge,
+                              paymentStatus === 'Paid' && styles.paymentStatusBadgePaid,
+                              paymentStatus === 'Partial' && styles.paymentStatusBadgePartial,
+                            ]}>
+                              <Text style={[
+                                styles.paymentStatusBadgeText,
+                                paymentStatus === 'Paid' && styles.paymentStatusBadgeTextPaid,
+                                paymentStatus === 'Partial' && styles.paymentStatusBadgeTextPartial,
+                              ]}>
+                                {paymentStatus}
+                              </Text>
+                            </View>
+                            <View style={styles.metaPhoneRow}>
+                              <Phone size={11} color={Colors.primary} />
+                              <Text style={styles.metaPhoneText}>{order.customer.phone}</Text>
+                            </View>
+                          </View>
                         </View>
-                        <Text style={styles.metaLine}>Invoice: {order.orderNumber}</Text>
-                        <Text style={styles.metaLine}>Order ID: {order.id}</Text>
                       </View>
                     </View>
                   </TouchableOpacity>
@@ -305,44 +353,13 @@ export default function ReturnExchangeSearchScreen() {
               )}
             </ScrollView>
 
-            {isTablet && visibleOrders.length > pageSize ? (
-              <View style={styles.paginationRow}>
-                <TouchableOpacity
-                  style={[styles.paginationNav, currentPage === 1 && styles.paginationNavDisabled]}
-                  activeOpacity={0.86}
-                  onPress={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                  disabled={currentPage === 1}
-                >
-                  <Text style={styles.paginationNavText}>{'<'}</Text>
-                </TouchableOpacity>
-
-                {paginationItems.map((item, index) => (
-                  typeof item === 'number' ? (
-                    <TouchableOpacity
-                      key={`${item}-${index}`}
-                      style={[styles.paginationPage, currentPage === item && styles.paginationPageActive]}
-                      activeOpacity={0.86}
-                      onPress={() => setCurrentPage(item)}
-                    >
-                      <Text style={[styles.paginationPageText, currentPage === item && styles.paginationPageTextActive]}>
-                        {item}
-                      </Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <View key={`${item}-${index}`} style={styles.paginationEllipsisWrap}>
-                      <Text style={styles.paginationEllipsis}>{item}</Text>
-                    </View>
-                  )
-                ))}
-
-                <TouchableOpacity
-                  style={[styles.paginationNav, currentPage === totalPages && styles.paginationNavDisabled]}
-                  activeOpacity={0.86}
-                  onPress={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-                  disabled={currentPage === totalPages}
-                >
-                  <Text style={styles.paginationNavText}>{'>'}</Text>
-                </TouchableOpacity>
+            {renderedOrders.length < visibleOrders.length ? (
+              <View style={styles.loadingMoreWrap}>
+                <Text style={styles.loadingMoreText}>Scroll to load more orders</Text>
+              </View>
+            ) : renderedOrders.length > 0 ? (
+              <View style={styles.endOfListWrap}>
+                <Text style={styles.endOfListText}>You have reached the end of available orders.</Text>
               </View>
             ) : null}
           </View>
@@ -356,10 +373,41 @@ export default function ReturnExchangeSearchScreen() {
             {selectedOrder ? (
               <>
                 <View style={styles.selectedCard}>
-                  <Text style={styles.selectedName}>{selectedOrder.customer.name || 'Customer'}</Text>
-                  <Text style={styles.selectedMeta}>Mobile: {selectedOrder.customer.phone}</Text>
-                  <Text style={styles.selectedMeta}>Invoice: {selectedOrder.orderNumber}</Text>
-                  <Text style={styles.selectedMeta}>Order ID: {selectedOrder.id}</Text>
+                  <View style={styles.selectedHeaderRow}>
+                    <Text style={styles.selectedName}>{selectedOrder.customer.name || 'Customer'}</Text>
+                    <Text style={styles.selectedOrderDate}>
+                      {selectedOrder.invoiceDate || new Date(selectedOrder.createdAt).toLocaleDateString('en-GB', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </Text>
+                  </View>
+                  <View style={styles.selectedTopMetaRow}>
+                    <View style={styles.selectedMetaLeft}>
+                      <Text style={styles.selectedMeta}>Invoice: {selectedOrder.orderNumber}</Text>
+                      <Text style={styles.selectedMeta}>Order ID: {selectedOrder.id}</Text>
+                    </View>
+                    <View style={styles.selectedMetaRight}>
+                      <View style={[
+                        styles.paymentStatusBadge,
+                        getPaymentStatusLabel(selectedOrder) === 'Paid' && styles.paymentStatusBadgePaid,
+                        getPaymentStatusLabel(selectedOrder) === 'Partial' && styles.paymentStatusBadgePartial,
+                      ]}>
+                        <Text style={[
+                          styles.paymentStatusBadgeText,
+                          getPaymentStatusLabel(selectedOrder) === 'Paid' && styles.paymentStatusBadgeTextPaid,
+                          getPaymentStatusLabel(selectedOrder) === 'Partial' && styles.paymentStatusBadgeTextPartial,
+                        ]}>
+                          {getPaymentStatusLabel(selectedOrder)}
+                        </Text>
+                      </View>
+                      <View style={styles.selectedPhoneRow}>
+                        <Phone size={11} color={Colors.primary} />
+                        <Text style={styles.selectedPhoneText}>{selectedOrder.customer.phone}</Text>
+                      </View>
+                    </View>
+                  </View>
                   <Text style={styles.selectedMeta}>
                     Product: Frame + {selectedOrder.lensSelection.lensCategory || selectedOrder.lensSelection.powerType || 'Lens'}
                   </Text>
@@ -578,22 +626,70 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingRight: 8,
   },
+  orderMetaRight: {
+    alignItems: 'flex-end',
+    gap: 6,
+    minWidth: 104,
+  },
   orderDate: {
     fontSize: 11,
     fontWeight: '600',
     color: '#6B7280',
     textAlign: 'right',
   },
+  orderDetailsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    gap: 10,
+    marginTop: 6,
+  },
+  orderDetailsLeft: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  orderDetailsRight: {
+    alignItems: 'flex-end',
+    gap: 6,
+    minWidth: 112,
+  },
+  paymentStatusBadge: {
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1,
+    borderColor: '#F5D2A7',
+  },
+  paymentStatusBadgePaid: {
+    backgroundColor: '#ECFDF3',
+    borderColor: '#B7E4C7',
+  },
+  paymentStatusBadgePartial: {
+    backgroundColor: '#FFF7ED',
+    borderColor: '#F5D2A7',
+  },
+  paymentStatusBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#B45309',
+  },
+  paymentStatusBadgeTextPaid: {
+    color: '#17803D',
+  },
+  paymentStatusBadgeTextPartial: {
+    color: '#B45309',
+  },
   metaPhoneRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 4,
-    marginBottom: 4,
+    justifyContent: 'flex-end',
   },
   metaPhoneText: {
     marginLeft: 4,
     fontSize: 11.5,
     color: '#374151',
+    textAlign: 'right',
   },
   metaLine: {
     fontSize: 11.5,
@@ -632,7 +728,47 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     color: '#1F2430',
+    flex: 1,
+    marginRight: 10,
+  },
+  selectedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
     marginBottom: 6,
+  },
+  selectedOrderDate: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#6B7280',
+    textAlign: 'right',
+  },
+  selectedTopMetaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 10,
+    marginBottom: 4,
+  },
+  selectedMetaLeft: {
+    flex: 1,
+    paddingRight: 10,
+  },
+  selectedMetaRight: {
+    alignItems: 'flex-end',
+    gap: 6,
+    minWidth: 112,
+  },
+  selectedPhoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  selectedPhoneText: {
+    marginLeft: 4,
+    fontSize: 12.5,
+    color: '#475569',
   },
   selectedMeta: {
     fontSize: 12.5,
@@ -698,64 +834,25 @@ const styles = StyleSheet.create({
     color: '#6B7280',
     textAlign: 'center',
   },
-  paginationRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 14,
-    gap: 8,
-    flexWrap: 'wrap',
-  },
-  paginationNav: {
-    minWidth: 34,
-    height: 34,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#D8E1EF',
-    backgroundColor: '#FFFFFF',
+  loadingMoreWrap: {
+    paddingTop: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  paginationNavDisabled: {
-    opacity: 0.45,
-  },
-  paginationNavText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1F2430',
-  },
-  paginationPage: {
-    minWidth: 34,
-    height: 34,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#D8E1EF',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-  },
-  paginationPageActive: {
-    borderColor: Colors.primary,
-    backgroundColor: '#EAF2FF',
-  },
-  paginationPageText: {
-    fontSize: 12.5,
+  loadingMoreText: {
+    fontSize: 12,
     fontWeight: '600',
-    color: '#475569',
+    color: '#8A91A1',
   },
-  paginationPageTextActive: {
-    color: Colors.primary,
-    fontWeight: '700',
-  },
-  paginationEllipsisWrap: {
-    minWidth: 24,
+  endOfListWrap: {
+    paddingTop: 4,
+    paddingBottom: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  paginationEllipsis: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#94A3B8',
+  endOfListText: {
+    fontSize: 11.5,
+    color: '#7A8293',
+    fontWeight: '500',
   },
 });
