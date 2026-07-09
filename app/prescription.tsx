@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -477,7 +477,12 @@ export default function PrescriptionScreen() {
         <TouchableOpacity onPress={() => router.back()} style={[styles.backBtn, isTablet && styles.backBtnTablet]} activeOpacity={0.86}>
           <ArrowLeft size={isTablet ? 24 : 18} color={Colors.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>{isOrderFlow ? 'Power Selection' : 'Eye Test'}</Text>
+        <View style={styles.headerTitleWrap}>
+          <Text style={styles.headerTitle}>{isOrderFlow ? 'Power Selection' : 'Eye Test'}</Text>
+          <Text style={styles.headerSubtitle}>
+            {isOrderFlow ? 'Review and select prescription values for this order.' : 'Save clean, accurate eye power records for the customer.'}
+          </Text>
+        </View>
         {!isOrderFlow ? (
           <TouchableOpacity onPress={openEyeTestHistory} style={styles.historyBtn} activeOpacity={0.86}>
             <Text style={styles.historyBtnText}>History</Text>
@@ -496,187 +501,208 @@ export default function PrescriptionScreen() {
           },
         ]}
         showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       >
         <View style={styles.canvas}>
+          <View style={styles.screenHero}>
+            <View style={styles.screenHeroBadge}>
+              <Text style={styles.screenHeroBadgeText}>{draft.lensSelection.powerType || 'Prescription'}</Text>
+            </View>
+            <Text style={styles.screenHeroTitle}>
+              {isOrderFlow ? 'Select lens power with confidence' : 'Capture eye power in a compact clinical view'}
+            </Text>
+            <Text style={styles.screenHeroText}>
+              {isOrderFlow
+                ? 'Use the clear right and left eye controls below, then continue to the next step.'
+                : 'Review values quickly, save neatly, and keep customer details easy to scan.'}
+            </Text>
+          </View>
+
           <View style={[styles.prescriptionLayout, isTablet && styles.prescriptionLayoutTablet]}>
             <View style={[styles.prescriptionCard, isTablet && shouldShowSavedPowersPanel && styles.prescriptionCardTabletSplit]}>
               <View style={styles.cardHeader}>
                 <FileText size={16} color={Colors.primary} />
-                <Text style={styles.cardTitle}>Select your prescription values</Text>
+                <Text style={styles.cardTitle}>Prescription Details</Text>
               </View>
 
-              {isOrderFlow && normalizedParentPhone ? (
-                <View style={styles.parentMobileBanner}>
-                  <Phone size={14} color={Colors.primary} />
-                  <Text style={styles.parentMobileText}>
-                    Linked to customer mobile <Text style={styles.parentMobileValue}>{normalizedParentPhone}</Text>
-                  </Text>
-                </View>
-              ) : null}
-
-              <CheckOption
-                label="I have same power in both eyes"
-                active={samePower}
-                onPress={toggleSamePower}
-              />
-              <CheckOption
-                label="I have cylindrical power"
-                active={hasCylindricalPower}
-                onPress={toggleCylindricalPower}
-              />
-
-              <View
-                style={[
-                  styles.rxSelectionBlock,
-                  isTablet && styles.rxSelectionBlockTablet,
-                  selectorReservedSpace > 0 && { paddingBottom: selectorReservedSpace },
-                ]}
-              >
-                <View style={styles.rxHeaderRow}>
-                  <Text style={styles.rxHeaderLabel}>Rx</Text>
-                  <View style={[styles.rxEyeHeadings, { width: selectorControlsWidth }]}>
-                    <Text style={styles.eyeHeading}>RIGHT</Text>
-                    <Text style={styles.eyeHeading}>LEFT</Text>
+              <View style={styles.cardBody}>
+                {isOrderFlow && normalizedParentPhone ? (
+                  <View style={styles.parentMobileBanner}>
+                    <Phone size={14} color={Colors.primary} />
+                    <Text style={styles.parentMobileText}>
+                      Linked to customer mobile <Text style={styles.parentMobileValue}>{normalizedParentPhone}</Text>
+                    </Text>
                   </View>
-                </View>
-
-                <SelectorRow
-                  label="Spherical"
-                  rightValue={rightEye.sph}
-                  leftValue={samePower ? rightEye.sph : leftEye.sph}
-                  onRightPress={() => setSelector({ open: true, eye: 'right', field: 'sph' })}
-                  onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'sph' })}
-                  leftDisabled={samePower}
-                  controlsWidth={selectorControlsWidth}
-                  error={hasSphericalError}
-                />
-
-                {hasCylindricalPower ? (
-                  <>
-                    <SelectorRow
-                      label="Cylindrical"
-                      rightValue={rightEye.cyl}
-                      leftValue={samePower ? rightEye.cyl : leftEye.cyl}
-                      onRightPress={() => setSelector({ open: true, eye: 'right', field: 'cyl' })}
-                      onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'cyl' })}
-                      leftDisabled={samePower}
-                      controlsWidth={selectorControlsWidth}
-                    />
-                    <SelectorRow
-                      label="Axis"
-                      rightValue={rightEye.axis}
-                      leftValue={samePower ? rightEye.axis : leftEye.axis}
-                      onRightPress={() => setSelector({ open: true, eye: 'right', field: 'axis' })}
-                      onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'axis' })}
-                      leftDisabled={samePower}
-                      controlsWidth={selectorControlsWidth}
-                    />
-                  </>
                 ) : null}
 
-                {isProgressiveBifocal ? (
-                  <>
+                <View style={styles.optionStrip}>
+                  <CheckOption
+                    label="Same power both eyes"
+                    active={samePower}
+                    onPress={toggleSamePower}
+                  />
+                  <CheckOption
+                    label="Cylindrical power"
+                    active={hasCylindricalPower}
+                    onPress={toggleCylindricalPower}
+                  />
+                </View>
+
+                <View
+                  style={[
+                    styles.rxSelectionBlock,
+                    isTablet && styles.rxSelectionBlockTablet,
+                    selectorReservedSpace > 0 && { paddingBottom: selectorReservedSpace },
+                  ]}
+                >
+                  <View style={styles.rxSectionCard}>
+                    <View style={styles.rxHeaderRow}>
+                      <Text style={styles.rxHeaderLabel}>Rx Values</Text>
+                      <View style={[styles.rxEyeHeadings, { width: selectorControlsWidth }]}>
+                        <Text style={styles.eyeHeading}>RIGHT</Text>
+                        <Text style={styles.eyeHeading}>LEFT</Text>
+                      </View>
+                    </View>
+
                     <SelectorRow
-                      label="ADD"
-                      rightValue={rightEye.add}
-                      leftValue={samePower ? rightEye.add : leftEye.add}
-                      onRightPress={() => setSelector({ open: true, eye: 'right', field: 'add' })}
-                      onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'add' })}
+                      label="Spherical"
+                      rightValue={rightEye.sph}
+                      leftValue={samePower ? rightEye.sph : leftEye.sph}
+                      onRightPress={() => setSelector({ open: true, eye: 'right', field: 'sph' })}
+                      onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'sph' })}
                       leftDisabled={samePower}
                       controlsWidth={selectorControlsWidth}
-                      error={hasAddError}
+                      error={hasSphericalError}
                     />
-                    <View style={styles.selectorRow}>
-                      <Text style={[styles.selectorRowLabel, hasPdError && styles.selectorRowLabelError]}>PD</Text>
-                      <View style={[styles.selectorButtons, { width: selectorControlsWidth }]}>
-                        <TextInput
-                          value={pupillaryDistance}
-                          onChangeText={(value) => {
-                            setPupillaryDistance(sanitizePdValue(value));
-                            if (hasPdError) {
-                              setError('');
-                            }
-                          }}
-                          placeholder="Enter PD"
-                          placeholderTextColor={Colors.gray400}
-                          keyboardType="decimal-pad"
-                          style={[styles.input, styles.pdInput, hasPdError && styles.inputError]}
+
+                    {hasCylindricalPower ? (
+                      <>
+                        <SelectorRow
+                          label="Cylindrical"
+                          rightValue={rightEye.cyl}
+                          leftValue={samePower ? rightEye.cyl : leftEye.cyl}
+                          onRightPress={() => setSelector({ open: true, eye: 'right', field: 'cyl' })}
+                          onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'cyl' })}
+                          leftDisabled={samePower}
+                          controlsWidth={selectorControlsWidth}
                         />
-                      </View>
-                    </View>
-                  </>
-                ) : null}
+                        <SelectorRow
+                          label="Axis"
+                          rightValue={rightEye.axis}
+                          leftValue={samePower ? rightEye.axis : leftEye.axis}
+                          onRightPress={() => setSelector({ open: true, eye: 'right', field: 'axis' })}
+                          onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'axis' })}
+                          leftDisabled={samePower}
+                          controlsWidth={selectorControlsWidth}
+                        />
+                      </>
+                    ) : null}
 
-                {selector.open ? (
-                  <View
-                    style={[
-                      styles.inlineSelectorWrap,
-                      {
-                        width: selectorControlsWidth,
-                        top: selectorOverlayTop,
-                      },
-                    ]}
-                  >
-                    <View style={styles.inlineSelectorPanel}>
-                      <View style={styles.selectorHeader}>
-                        <Text style={styles.selectorTitle}>
-                          {getFieldLabel(selector.field)} | {selector.eye === 'right' ? 'Right Eye' : 'Left Eye'}
-                        </Text>
-                        <TouchableOpacity
-                          onPress={() => setSelector((current) => ({ ...current, open: false }))}
-                          activeOpacity={0.86}
-                        >
-                          <X size={16} color={Colors.gray500} />
-                        </TouchableOpacity>
-                      </View>
-
-                      <View style={styles.selectorLegend}>
-                        <Text style={styles.selectorLegendText}>
-                          {selector.field === 'axis' ? 'Axis Values' : selector.field === 'add' ? 'Additional Power' : '(+)Positive'}
-                        </Text>
-                        <Text style={styles.selectorLegendText}>
-                          {selector.field === 'axis' ? 'Select Value' : selector.field === 'add' ? 'Select Value' : '(-)Negative'}
-                        </Text>
-                      </View>
-
-                      <ScrollView style={styles.selectorList} showsVerticalScrollIndicator={false}>
-                        {groupOptions(activeOptions, 2).map((row, index) => (
-                          <View key={`${row.join('-')}-${index}`} style={styles.optionRow}>
-                            {row.map((option) => {
-                              const selected = currentValue === option;
-
-                              return (
-                                <TouchableOpacity
-                                  key={option}
-                                  style={styles.optionCell}
-                                  activeOpacity={0.86}
-                                  onPress={() => {
-                                    updateEyeValue(selector.eye, selector.field, option);
-                                  }}
-                                >
-                                  <View style={[styles.optionRadio, selected && styles.optionRadioActive]} />
-                                  <Text style={[styles.optionText, selected && styles.optionTextActive]}>{option}</Text>
-                                </TouchableOpacity>
-                              );
-                            })}
+                    {isProgressiveBifocal ? (
+                      <>
+                        <SelectorRow
+                          label="ADD"
+                          rightValue={rightEye.add}
+                          leftValue={samePower ? rightEye.add : leftEye.add}
+                          onRightPress={() => setSelector({ open: true, eye: 'right', field: 'add' })}
+                          onLeftPress={() => setSelector({ open: true, eye: 'left', field: 'add' })}
+                          leftDisabled={samePower}
+                          controlsWidth={selectorControlsWidth}
+                          error={hasAddError}
+                        />
+                        <View style={styles.selectorRow}>
+                          <Text style={[styles.selectorRowLabel, hasPdError && styles.selectorRowLabelError]}>PD</Text>
+                          <View style={[styles.selectorButtons, { width: selectorControlsWidth }]}>
+                            <TextInput
+                              value={pupillaryDistance}
+                              onChangeText={(value) => {
+                                setPupillaryDistance(sanitizePdValue(value));
+                                if (hasPdError) {
+                                  setError('');
+                                }
+                              }}
+                              placeholder="Enter PD"
+                              placeholderTextColor={Colors.gray400}
+                              keyboardType="decimal-pad"
+                              style={[styles.input, styles.pdInput, hasPdError && styles.inputError]}
+                            />
                           </View>
-                        ))}
-                      </ScrollView>
+                        </View>
+                      </>
+                    ) : null}
 
-                      <View style={styles.selectorFooter}>
-                        <TouchableOpacity
-                          style={styles.selectorDoneButton}
-                          activeOpacity={0.88}
-                          onPress={() => setSelector((current) => ({ ...current, open: false }))}
-                        >
-                          <Text style={styles.selectorDoneText}>Done</Text>
-                        </TouchableOpacity>
+                    {selector.open ? (
+                      <View
+                        style={[
+                          styles.inlineSelectorWrap,
+                          {
+                            width: selectorControlsWidth,
+                            top: selectorOverlayTop,
+                          },
+                        ]}
+                      >
+                        <View style={styles.inlineSelectorPanel}>
+                          <View style={styles.selectorHeader}>
+                            <Text style={styles.selectorTitle}>
+                              {getFieldLabel(selector.field)} | {selector.eye === 'right' ? 'Right Eye' : 'Left Eye'}
+                            </Text>
+                            <TouchableOpacity
+                              onPress={() => setSelector((current) => ({ ...current, open: false }))}
+                              activeOpacity={0.86}
+                            >
+                              <X size={16} color={Colors.gray500} />
+                            </TouchableOpacity>
+                          </View>
+
+                          <View style={styles.selectorLegend}>
+                            <Text style={styles.selectorLegendText}>
+                              {selector.field === 'axis' ? 'Axis Values' : selector.field === 'add' ? 'Additional Power' : '(+)Positive'}
+                            </Text>
+                            <Text style={styles.selectorLegendText}>
+                              {selector.field === 'axis' ? 'Select Value' : selector.field === 'add' ? 'Select Value' : '(-)Negative'}
+                            </Text>
+                          </View>
+
+                          <ScrollView style={styles.selectorList} showsVerticalScrollIndicator={false}>
+                            {groupOptions(activeOptions, 2).map((row, index) => (
+                              <View key={`${row.join('-')}-${index}`} style={styles.optionRow}>
+                                {row.map((option) => {
+                                  const selected = currentValue === option;
+
+                                  return (
+                                    <TouchableOpacity
+                                      key={option}
+                                      style={styles.optionCell}
+                                      activeOpacity={0.86}
+                                      onPress={() => {
+                                        updateEyeValue(selector.eye, selector.field, option);
+                                      }}
+                                    >
+                                      <View style={[styles.optionRadio, selected && styles.optionRadioActive]} />
+                                      <Text style={[styles.optionText, selected && styles.optionTextActive]}>{option}</Text>
+                                    </TouchableOpacity>
+                                  );
+                                })}
+                              </View>
+                            ))}
+                          </ScrollView>
+
+                          <View style={styles.selectorFooter}>
+                            <TouchableOpacity
+                              style={styles.selectorDoneButton}
+                              activeOpacity={0.88}
+                              onPress={() => setSelector((current) => ({ ...current, open: false }))}
+                            >
+                              <Text style={styles.selectorDoneText}>Done</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
                       </View>
-                    </View>
+                    ) : null}
                   </View>
-                ) : null}
+                </View>
               </View>
             </View>
 
@@ -692,69 +718,75 @@ export default function PrescriptionScreen() {
                   </TouchableOpacity>
                 </View>
 
-                {loadingSavedPowers ? (
-                  <View style={styles.savedPowersState}>
-                    <ActivityIndicator size="small" color={Colors.primary} />
-                    <Text style={styles.savedPowersStateText}>Loading saved powers...</Text>
-                  </View>
-                ) : null}
+                <View style={styles.savedPowersBody}>
+                  {loadingSavedPowers ? (
+                    <View style={styles.savedPowersState}>
+                      <ActivityIndicator size="small" color={Colors.primary} />
+                      <Text style={styles.savedPowersStateText}>Loading saved powers...</Text>
+                    </View>
+                  ) : null}
 
-                {!loadingSavedPowers && savedPowerError ? (
-                  <View style={styles.savedPowersState}>
-                    <Text style={styles.savedPowersErrorText}>{savedPowerError}</Text>
-                  </View>
-                ) : null}
+                  {!loadingSavedPowers && savedPowerError ? (
+                    <View style={styles.savedPowersState}>
+                      <Text style={styles.savedPowersErrorText}>{savedPowerError}</Text>
+                    </View>
+                  ) : null}
 
-                {!loadingSavedPowers && !savedPowerError && savedPowers.length === 0 ? (
-                  <View style={styles.savedPowersState}>
-                    <Text style={styles.savedPowersStateText}>No saved eye power found for this customer yet.</Text>
-                  </View>
-                ) : null}
+                  {!loadingSavedPowers && !savedPowerError && savedPowers.length === 0 ? (
+                    <View style={styles.savedPowersState}>
+                      <Text style={styles.savedPowersStateText}>No saved eye power found for this customer yet.</Text>
+                    </View>
+                  ) : null}
 
-                {!loadingSavedPowers && !savedPowerError && savedPowers.length > 0 ? (
-                  <ScrollView showsVerticalScrollIndicator={false} style={styles.savedPowersList}>
-                    {savedPowers.map((item) => (
-                      <TouchableOpacity
-                        key={item.id}
-                        style={styles.savedPowerItem}
-                        activeOpacity={0.88}
-                        onPress={() => applySavedPower(item)}
-                      >
-                        <Text style={styles.savedPowerName}>{item.customerName || 'Customer'}</Text>
-                        <Text style={styles.savedPowerDate}>{item.createdAt}</Text>
-                        <Text style={styles.savedPowerRow}>
-                          SPH: R {item.spherical.right || '-'} | L {item.samePowerBothEyes ? item.spherical.right || '-' : item.spherical.left || '-'}
-                        </Text>
-                        {item.hasCylindricalPower ? (
-                          <>
-                            <Text style={styles.savedPowerRow}>
-                              CYL: R {item.cylindrical.right || '-'} | L {item.samePowerBothEyes ? item.cylindrical.right || '-' : item.cylindrical.left || '-'}
-                            </Text>
-                            <Text style={styles.savedPowerRow}>
-                              Axis: R {item.axis.right || '-'} | L {item.samePowerBothEyes ? item.axis.right || '-' : item.axis.left || '-'}
-                            </Text>
-                          </>
-                        ) : null}
-                        {(item.addition.right || item.addition.left) ? (
+                  {!loadingSavedPowers && !savedPowerError && savedPowers.length > 0 ? (
+                    <ScrollView
+                      showsVerticalScrollIndicator={false}
+                      style={styles.savedPowersList}
+                      contentContainerStyle={styles.savedPowersListContent}
+                      nestedScrollEnabled
+                      keyboardShouldPersistTaps="handled"
+                    >
+                      {savedPowers.map((item) => (
+                        <TouchableOpacity
+                          key={item.id}
+                          style={styles.savedPowerItem}
+                          activeOpacity={0.88}
+                          onPress={() => applySavedPower(item)}
+                        >
+                          <Text style={styles.savedPowerName}>{item.customerName || 'Customer'}</Text>
+                          <Text style={styles.savedPowerDate}>{item.createdAt}</Text>
                           <Text style={styles.savedPowerRow}>
-                            ADD: R {item.addition.right || '-'} | L {item.samePowerBothEyes ? item.addition.right || '-' : item.addition.left || '-'}
+                            SPH: R {item.spherical.right || '-'} | L {item.samePowerBothEyes ? item.spherical.right || '-' : item.spherical.left || '-'}
                           </Text>
-                        ) : null}
-                        {item.pupillaryDistance ? (
-                          <Text style={styles.savedPowerRow}>
-                            PD: {item.pupillaryDistance}
-                          </Text>
-                        ) : null}
-                        <Text style={styles.savedPowerAction}>Tap to use this power</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                ) : null}
+                          {item.hasCylindricalPower ? (
+                            <>
+                              <Text style={styles.savedPowerRow}>
+                                CYL: R {item.cylindrical.right || '-'} | L {item.samePowerBothEyes ? item.cylindrical.right || '-' : item.cylindrical.left || '-'}
+                              </Text>
+                              <Text style={styles.savedPowerRow}>
+                                Axis: R {item.axis.right || '-'} | L {item.samePowerBothEyes ? item.axis.right || '-' : item.axis.left || '-'}
+                              </Text>
+                            </>
+                          ) : null}
+                          {(item.addition.right || item.addition.left) ? (
+                            <Text style={styles.savedPowerRow}>
+                              ADD: R {item.addition.right || '-'} | L {item.samePowerBothEyes ? item.addition.right || '-' : item.addition.left || '-'}
+                            </Text>
+                          ) : null}
+                          {item.pupillaryDistance ? (
+                            <Text style={styles.savedPowerRow}>
+                              PD: {item.pupillaryDistance}
+                            </Text>
+                          ) : null}
+                          <Text style={styles.savedPowerAction}>Tap to use this power</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </ScrollView>
+                  ) : null}
+                </View>
               </View>
             ) : null}
           </View>
-
-          {!isOrderFlow ? <Text style={styles.sectionTitle}>Customer Details</Text> : null}
 
           {error ? (
             <View style={styles.errorBox}>
@@ -763,52 +795,64 @@ export default function PrescriptionScreen() {
           ) : null}
 
           {!isOrderFlow ? (
-            <>
+            <View style={styles.detailsCard}>
+              <View style={styles.detailsHeader}>
+                <Text style={styles.sectionTitle}>Customer Details</Text>
+                <Text style={styles.sectionCaption}>Keep identity and contact details clear for future follow-ups.</Text>
+              </View>
               <View style={[styles.formGrid, isCompact && styles.formGridCompact]}>
-                <TextInput
-                  value={customerName}
-                  onChangeText={(value) => {
-                    setCustomerName(value);
-                    if (hasCustomerNameError) {
-                      setError('');
-                    }
-                  }}
-                  placeholder="Name"
-                  placeholderTextColor={Colors.gray400}
-                  style={[styles.input, styles.flexField, hasCustomerNameError && styles.inputError]}
-                />
-                <TextInput
-                  value={mobileNumber}
-                  onChangeText={(value) => {
-                    setMobileNumber(value.replace(/[^0-9]/g, '').slice(0, 10));
-                    if (hasMobileNumberError) {
-                      setError('');
-                    }
-                  }}
-                  placeholder="Mobile Number"
-                  placeholderTextColor={Colors.gray400}
-                  keyboardType="phone-pad"
-                  style={[styles.input, styles.flexField, hasMobileNumberError && styles.inputError]}
-                />
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="Email"
-                  placeholderTextColor={Colors.gray400}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  style={[styles.input, styles.flexField]}
-                />
+                <FieldBlock label="Customer Name" style={styles.flexField}>
+                  <TextInput
+                    value={customerName}
+                    onChangeText={(value) => {
+                      setCustomerName(value);
+                      if (hasCustomerNameError) {
+                        setError('');
+                      }
+                    }}
+                    placeholder="Enter customer name"
+                    placeholderTextColor={Colors.gray400}
+                    style={[styles.input, hasCustomerNameError && styles.inputError]}
+                  />
+                </FieldBlock>
+                <FieldBlock label="Mobile Number" style={styles.flexField}>
+                  <TextInput
+                    value={mobileNumber}
+                    onChangeText={(value) => {
+                      setMobileNumber(value.replace(/[^0-9]/g, '').slice(0, 10));
+                      if (hasMobileNumberError) {
+                        setError('');
+                      }
+                    }}
+                    placeholder="Enter mobile number"
+                    placeholderTextColor={Colors.gray400}
+                    keyboardType="phone-pad"
+                    style={[styles.input, hasMobileNumberError && styles.inputError]}
+                  />
+                </FieldBlock>
+                <FieldBlock label="Email Address" style={styles.flexField}>
+                  <TextInput
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="Enter email address"
+                    placeholderTextColor={Colors.gray400}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    style={styles.input}
+                  />
+                </FieldBlock>
               </View>
 
-              <TextInput
-                value={address}
-                onChangeText={setAddress}
-                placeholder="Address"
-                placeholderTextColor={Colors.gray400}
-                style={[styles.input, styles.addressInput]}
-              />
-            </>
+              <FieldBlock label="Address">
+                <TextInput
+                  value={address}
+                  onChangeText={setAddress}
+                  placeholder="Enter address"
+                  placeholderTextColor={Colors.gray400}
+                  style={[styles.input, styles.addressInput]}
+                />
+              </FieldBlock>
+            </View>
           ) : null}
 
           <TouchableOpacity
@@ -838,12 +882,29 @@ function CheckOption({
   onPress: () => void;
 }) {
   return (
-    <TouchableOpacity style={styles.checkOption} onPress={onPress} activeOpacity={0.86}>
+    <TouchableOpacity style={[styles.checkOption, active && styles.checkOptionActive]} onPress={onPress} activeOpacity={0.86}>
       <View style={[styles.checkbox, active && styles.checkboxActive]}>
         {active ? <View style={styles.checkboxInner} /> : null}
       </View>
       <Text style={styles.checkLabel}>{label}</Text>
     </TouchableOpacity>
+  );
+}
+
+function FieldBlock({
+  label,
+  children,
+  style,
+}: {
+  label: string;
+  children: ReactNode;
+  style?: object;
+}) {
+  return (
+    <View style={style}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      {children}
+    </View>
   );
 }
 
@@ -1097,7 +1158,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.white,
     paddingTop: Platform.OS === 'ios' ? 50 : 34,
-    paddingBottom: 12,
+    paddingBottom: 14,
     paddingHorizontal: 18,
     borderBottomWidth: 1,
     borderBottomColor: '#E9EBF2',
@@ -1116,15 +1177,26 @@ const styles = StyleSheet.create({
     borderRadius: 23,
     backgroundColor: Colors.gray100,
   },
-  headerTitle: {
+  headerTitleWrap: {
     flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 8,
+  },
+  headerTitle: {
     fontSize: 18,
-    fontWeight: '500',
+    fontWeight: '700',
     color: Colors.text,
     textAlign: 'center',
   },
+  headerSubtitle: {
+    marginTop: 3,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: '#6B7280',
+    textAlign: 'center',
+  },
   headerSpacer: {
-    width: 62,
+    width: 70,
   },
   historyBtn: {
     minWidth: 62,
@@ -1142,14 +1214,48 @@ const styles = StyleSheet.create({
   },
   body: {
     flexGrow: 1,
-    paddingTop: 22,
+    paddingTop: 18,
     paddingBottom: 56,
   },
   canvas: {
-    backgroundColor: '#F8F8FD',
-    borderRadius: 22,
-    padding: 22,
+    backgroundColor: '#F6F8FC',
+    borderRadius: 24,
+    padding: 18,
     ...Shadow.sm,
+  },
+  screenHero: {
+    marginBottom: 16,
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E8EDF5',
+  },
+  screenHeroBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#EAF2FF',
+    borderWidth: 1,
+    borderColor: '#D8E6FF',
+  },
+  screenHeroBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  screenHeroTitle: {
+    marginTop: 12,
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#111827',
+  },
+  screenHeroText: {
+    marginTop: 6,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: '#667085',
   },
   prescriptionLayout: {
     gap: 16,
@@ -1161,9 +1267,9 @@ const styles = StyleSheet.create({
   prescriptionCard: {
     flex: 1,
     backgroundColor: Colors.white,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#E7EAF2',
+    borderColor: '#E6EBF3',
     overflow: 'visible',
     zIndex: 2,
   },
@@ -1171,35 +1277,41 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   cardHeader: {
-    minHeight: 38,
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     borderBottomWidth: 1,
     borderBottomColor: '#EEF1F5',
   },
   cardTitle: {
     marginLeft: 8,
     fontSize: 16,
-    fontWeight: '500',
+    fontWeight: '700',
     color: '#1F2430',
+  },
+  cardBody: {
+    padding: 14,
   },
   parentMobileBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 12,
-    marginHorizontal: 12,
+    marginBottom: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: 12,
     backgroundColor: '#EFF6FF',
     borderWidth: 1,
     borderColor: '#D9E8FF',
   },
   parentMobileText: {
-    fontSize: 14,
+    fontSize: 13.5,
     color: '#34506C',
+  },
+  optionStrip: {
+    gap: 10,
+    marginBottom: 14,
   },
   parentMobileValue: {
     color: Colors.primary,
@@ -1208,13 +1320,22 @@ const styles = StyleSheet.create({
   checkOption: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 10,
-    marginHorizontal: 12,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#E6EBF3',
+    backgroundColor: '#FBFCFE',
+  },
+  checkOptionActive: {
+    borderColor: '#CFE0FF',
+    backgroundColor: '#F3F8FF',
   },
   checkbox: {
-    width: 14,
-    height: 14,
-    borderRadius: 4,
+    width: 18,
+    height: 18,
+    borderRadius: 6,
     borderWidth: 1,
     borderColor: '#CFD5E2',
     alignItems: 'center',
@@ -1226,33 +1347,42 @@ const styles = StyleSheet.create({
     backgroundColor: '#EAF2FF',
   },
   checkboxInner: {
-    width: 6,
-    height: 6,
+    width: 8,
+    height: 8,
     borderRadius: 999,
     backgroundColor: Colors.primary,
   },
   checkLabel: {
     marginLeft: 8,
-    fontSize: 15,
+    fontSize: 14,
+    fontWeight: '600',
     color: '#313744',
   },
   rxSelectionBlock: {
-    marginTop: 8,
-    marginHorizontal: 16,
     position: 'relative',
   },
   rxSelectionBlockTablet: {
     maxWidth: 520,
   },
+  rxSectionCard: {
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E7ECF3',
+    backgroundColor: '#F9FBFF',
+  },
   rxHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 16,
+    marginBottom: 6,
   },
   rxHeaderLabel: {
-    fontSize: 15,
-    color: '#8D94A3',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    color: '#6B7280',
+    textTransform: 'uppercase',
   },
   rxEyeHeadings: {
     flexDirection: 'row',
@@ -1262,21 +1392,23 @@ const styles = StyleSheet.create({
   eyeHeading: {
     flex: 1,
     textAlign: 'center',
-    fontSize: 14,
-    color: '#8D94A3',
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#7A8191',
   },
   selectorRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 12,
-    marginBottom: 4,
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF2F7',
   },
   selectorRowLabel: {
     flex: 1,
     paddingRight: 12,
-    fontSize: 16.5,
-    fontWeight: '500',
+    fontSize: 14.5,
+    fontWeight: '700',
     color: '#2D3441',
   },
   selectorRowLabelError: {
@@ -1289,11 +1421,11 @@ const styles = StyleSheet.create({
   },
   selectTrigger: {
     flex: 1,
-    minHeight: 38,
-    borderRadius: 10,
-    backgroundColor: '#F5F6F8',
+    minHeight: 42,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E4E7EE',
+    borderColor: '#DCE3EE',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1307,27 +1439,32 @@ const styles = StyleSheet.create({
     opacity: 0.55,
   },
   selectTriggerText: {
-    fontSize: 15.5,
-    fontWeight: '500',
+    fontSize: 14.5,
+    fontWeight: '600',
     color: '#2D3441',
   },
   selectTriggerPlaceholder: {
-    color: '#6F7684',
+    color: '#8A94A6',
   },
   sectionTitle: {
-    marginTop: 18,
-    marginBottom: 10,
-    fontSize: 19,
-    fontWeight: '500',
+    fontSize: 17,
+    fontWeight: '700',
     color: '#1F2430',
+  },
+  sectionCaption: {
+    marginTop: 4,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: '#667085',
   },
   errorBox: {
     backgroundColor: '#FFF1F2',
     borderWidth: 1,
     borderColor: '#FFD7DC',
-    borderRadius: 10,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
+    marginTop: 14,
     marginBottom: 12,
   },
   errorText: {
@@ -1344,16 +1481,32 @@ const styles = StyleSheet.create({
   flexField: {
     flex: 1,
   },
-  input: {
-    minHeight: 36,
-    backgroundColor: Colors.white,
-    borderRadius: 10,
+  detailsCard: {
+    marginTop: 16,
+    padding: 16,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#E4E7EE',
+    borderColor: '#E6EBF3',
+  },
+  detailsHeader: {
+    marginBottom: 14,
+  },
+  fieldLabel: {
+    marginBottom: 7,
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#5A6473',
+  },
+  input: {
+    minHeight: 42,
+    backgroundColor: Colors.white,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#DCE3EE',
     paddingHorizontal: 12,
-    fontSize: 15,
+    fontSize: 14.5,
     color: '#1F2430',
-    ...Shadow.sm,
   },
   inputError: {
     borderColor: '#E5484D',
@@ -1363,17 +1516,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   addressInput: {
-    marginTop: 12,
+    minHeight: 44,
   },
   saveBtn: {
-    width: 228,
+    width: 240,
     maxWidth: '100%',
-    minHeight: 36,
-    borderRadius: 8,
+    minHeight: 44,
+    borderRadius: 12,
     backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 20,
+    marginTop: 18,
+    alignSelf: 'flex-start',
   },
   saveBtnDisabled: {
     opacity: 0.65,
@@ -1394,7 +1548,7 @@ const styles = StyleSheet.create({
     maxWidth: 320,
     maxHeight: 420,
     backgroundColor: Colors.white,
-    borderRadius: 14,
+    borderRadius: 16,
     overflow: 'hidden',
     ...Shadow.lg,
   },
@@ -1452,7 +1606,7 @@ const styles = StyleSheet.create({
   },
   optionCell: {
     flex: 1,
-    minHeight: 28,
+    minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1472,7 +1626,7 @@ const styles = StyleSheet.create({
     borderColor: Colors.primary,
   },
   optionText: {
-    fontSize: 13.5,
+    fontSize: 13,
     color: '#455066',
     fontWeight: '600',
   },
@@ -1481,9 +1635,9 @@ const styles = StyleSheet.create({
   },
   savedPowersCard: {
     backgroundColor: Colors.white,
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#E7EAF2',
+    borderColor: '#E6EBF3',
     padding: 14,
     zIndex: 1,
   },
@@ -1491,6 +1645,8 @@ const styles = StyleSheet.create({
     width: 320,
     flexShrink: 0,
     maxHeight: 560,
+    minHeight: 0,
+    overflow: 'hidden',
   },
   savedPowersHeader: {
     paddingBottom: 12,
@@ -1499,7 +1655,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#EEF1F5',
   },
   savedPowersTitle: {
-    fontSize: 16.5,
+    fontSize: 16,
     fontWeight: '700',
     color: '#1F2430',
   },
@@ -1515,8 +1671,17 @@ const styles = StyleSheet.create({
     color: Colors.primary,
     fontWeight: '700',
   },
+  savedPowersBody: {
+    flex: 1,
+    minHeight: 0,
+  },
   savedPowersList: {
+    flexGrow: 0,
     maxHeight: 470,
+    minHeight: 0,
+  },
+  savedPowersListContent: {
+    paddingBottom: 4,
   },
   savedPowersState: {
     alignItems: 'center',
@@ -1540,7 +1705,7 @@ const styles = StyleSheet.create({
   savedPowerItem: {
     borderWidth: 1,
     borderColor: '#E9EDF5',
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: '#FAFBFE',
     paddingHorizontal: 12,
     paddingVertical: 12,

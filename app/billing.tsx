@@ -36,6 +36,14 @@ const createFallbackOrderNumber = () => {
   return `LC-${year}${month}${day}-${sequence}`;
 };
 
+const getDefaultPartialPaymentAmount = (totalPayable: number) => {
+  if (totalPayable <= 0) {
+    return '';
+  }
+
+  return String(Math.round(totalPayable / 2));
+};
+
 const findLensDetailByEye = (lensDetails: LensDetail[], eye: 'left' | 'right') => (
   lensDetails.find((item) => item.eye === eye)
 );
@@ -461,7 +469,7 @@ export default function BillingScreen() {
                 <TouchableOpacity
                   style={[styles.partialTypePill, partialPaymentEnabled && styles.partialTypePillActive]}
                   onPress={() => {
-                    const nextAmount = partialPaymentAmount || String(totalPayable);
+                    const nextAmount = getDefaultPartialPaymentAmount(totalPayable);
                     setPartialPaymentEnabled(true);
                     setPartialPaymentAmount(nextAmount);
                     updateDraft({

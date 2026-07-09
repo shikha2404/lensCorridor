@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -38,6 +38,7 @@ export default function RepairSearchScreen() {
   const viewport = useResponsiveMetrics();
   const isTablet = viewport.isTablet;
   const initialLoadLimit = viewport.isTablet ? 20 : 12;
+  const pageSize = isTablet ? 6 : 5;
   const { selectedOrder, setSelectedOrder, reset } = useRepair();
   const [query, setQuery] = useState('');
   const [orders, setOrders] = useState<OrderPlacementRecord[]>(latestRepairOrdersSnapshot);
@@ -47,6 +48,7 @@ export default function RepairSearchScreen() {
   const [repairRequests, setRepairRequests] = useState<RepairRecord[]>(latestRepairRequestsSnapshot);
   const [repairRequestsLoading, setRepairRequestsLoading] = useState(latestRepairRequestsSnapshot.length === 0);
   const [repairRequestsError, setRepairRequestsError] = useState('');
+  const [visibleCount, setVisibleCount] = useState(pageSize);
   const headerDate = useMemo(() => new Date().toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -199,6 +201,25 @@ export default function RepairSearchScreen() {
     ));
   }, [orders, query]);
 
+  useEffect(() => {
+    setVisibleCount(pageSize);
+  }, [pageSize, query]);
+
+  const renderedOrders = useMemo(
+    () => visibleOrders.slice(0, visibleCount),
+    [visibleCount, visibleOrders]
+  );
+
+  const handleLoadMore = useCallback(() => {
+    setVisibleCount((current) => {
+      if (current >= visibleOrders.length) {
+        return current;
+      }
+
+      return Math.min(visibleOrders.length, current + pageSize);
+    });
+  }, [pageSize, visibleOrders.length]);
+
   const handleStartRepair = () => {
     if (!selectedOrder) {
       return;
@@ -285,8 +306,21 @@ export default function RepairSearchScreen() {
             {searching ? <Text style={styles.searchingText}>Searching orders...</Text> : null}
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
-            <ScrollView style={styles.resultsScroll} showsVerticalScrollIndicator={false} nestedScrollEnabled>
-              {visibleOrders.length ? visibleOrders.map((order) => {
+            <ScrollView
+              style={styles.resultsScroll}
+              showsVerticalScrollIndicator={false}
+              nestedScrollEnabled
+              onScroll={({ nativeEvent }) => {
+                const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+                const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+
+                if (distanceFromBottom < 120) {
+                  handleLoadMore();
+                }
+              }}
+              scrollEventThrottle={16}
+            >
+              {visibleOrders.length ? renderedOrders.map((order) => {
                 const frameImage = order.frame.images.find((item) => item.image)?.image;
                 const active = selectedOrder?.id === order.id;
                 const orderDate = order.invoiceDate || new Date(order.createdAt).toLocaleDateString('en-GB', {
@@ -333,6 +367,16 @@ export default function RepairSearchScreen() {
                 </View>
               )}
             </ScrollView>
+
+            {renderedOrders.length < visibleOrders.length ? (
+              <View style={styles.loadingMoreWrap}>
+                <Text style={styles.loadingMoreText}>Scroll to load more orders</Text>
+              </View>
+            ) : renderedOrders.length > 0 ? (
+              <View style={styles.endOfListWrap}>
+                <Text style={styles.endOfListText}>You have reached the end of available orders.</Text>
+              </View>
+            ) : null}
           </View>
 
           <View style={[styles.panel, styles.detailPanel, isTablet && styles.detailPanelTablet]}>
@@ -649,6 +693,27 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: '#6B7280',
     textAlign: 'center',
+  },
+  loadingMoreWrap: {
+    paddingTop: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingMoreText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#8A91A1',
+  },
+  endOfListWrap: {
+    paddingTop: 4,
+    paddingBottom: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  endOfListText: {
+    fontSize: 11.5,
+    color: '#7A8293',
+    fontWeight: '500',
   },
   selectedCard: {
     borderRadius: 14,

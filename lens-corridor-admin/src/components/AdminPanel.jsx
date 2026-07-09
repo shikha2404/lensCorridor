@@ -778,6 +778,7 @@ const AdminPanel = ({ user, onLogout }) => {
   const [repairRequestsLoading, setRepairRequestsLoading] = useState(false)
   const [repairRequestsError, setRepairRequestsError] = useState('')
   const [selectedAppOrderId, setSelectedAppOrderId] = useState('')
+  const [zoomedOrderImage, setZoomedOrderImage] = useState(null)
   const [orderStoreFilter, setOrderStoreFilter] = useState('')
   const [orderIdSearch, setOrderIdSearch] = useState('')
   const [orderPhoneSearch, setOrderPhoneSearch] = useState('')
@@ -869,6 +870,26 @@ const AdminPanel = ({ user, onLogout }) => {
       || null,
     [appOrders, filteredAppOrders, selectedAppOrderId]
   )
+
+  useEffect(() => {
+    if (!zoomedOrderImage) {
+      return undefined
+    }
+
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        setZoomedOrderImage(null)
+      }
+    }
+
+    window.addEventListener('keydown', handleEscape)
+
+    return () => window.removeEventListener('keydown', handleEscape)
+  }, [zoomedOrderImage])
+
+  useEffect(() => {
+    setZoomedOrderImage(null)
+  }, [activeScreen, selectedAppOrderId])
   const filteredCustomers = useMemo(() => {
     const search = customerSearch.trim().toLowerCase()
 
@@ -3542,7 +3563,24 @@ const AdminPanel = ({ user, onLogout }) => {
                               <div className="uploaded-image-grid">
                                 {uploadedOrderImages.map((item, index) => (
                                   <figure className="uploaded-image-card" key={item.id || `${item.image}-${index}`}>
-                                    <div className="uploaded-image-frame">
+                                    <div
+                                      className="uploaded-image-frame uploaded-image-frame--interactive"
+                                      onClick={() => setZoomedOrderImage({
+                                        src: item.image,
+                                        alt: item.shape ? `${item.shape} upload` : `Uploaded frame ${index + 1}`,
+                                      })}
+                                      role="button"
+                                      tabIndex={0}
+                                      onKeyDown={(event) => {
+                                        if (event.key === 'Enter' || event.key === ' ') {
+                                          event.preventDefault()
+                                          setZoomedOrderImage({
+                                            src: item.image,
+                                            alt: item.shape ? `${item.shape} upload` : `Uploaded frame ${index + 1}`,
+                                          })
+                                        }
+                                      }}
+                                    >
                                       <img
                                         alt={item.shape ? `${item.shape} upload` : `Uploaded frame ${index + 1}`}
                                         src={item.image}
@@ -3832,6 +3870,30 @@ const AdminPanel = ({ user, onLogout }) => {
                           </div>
                         </section>
                       </div>
+
+                      {zoomedOrderImage ? (
+                        <div
+                          aria-label="Close image preview"
+                          className="image-lightbox"
+                          onClick={() => setZoomedOrderImage(null)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault()
+                              setZoomedOrderImage(null)
+                            }
+                          }}
+                        >
+                          <div
+                            className="image-lightbox__content"
+                            onClick={(event) => event.stopPropagation()}
+                            role="presentation"
+                          >
+                            <img alt={zoomedOrderImage.alt} src={zoomedOrderImage.src} />
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
                   )}
                 </section>

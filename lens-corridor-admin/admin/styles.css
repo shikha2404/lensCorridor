@@ -1128,11 +1128,43 @@ canvas {
   place-items: center;
 }
 
+.uploaded-image-frame--interactive {
+  cursor: zoom-in;
+}
+
 .uploaded-image-frame img {
   width: 100%;
   height: 180px;
   object-fit: contain;
   display: block;
+}
+
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.72);
+  cursor: zoom-out;
+}
+
+.image-lightbox__content {
+  max-width: min(92vw, 920px);
+  max-height: 88vh;
+  padding: 12px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  cursor: default;
+}
+
+.image-lightbox__content img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(88vh - 24px);
+  object-fit: contain;
 }
 
 .uploaded-image-card figcaption {

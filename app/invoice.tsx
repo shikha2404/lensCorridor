@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, Alert, BackHandler, Image, Linking, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { CreditCard, MapPin, ShoppingBag, UserRound, Wallet, MessageCircleMore } from 'lucide-react-native';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -199,35 +199,6 @@ export default function InvoiceScreen() {
   const remainingAmount = invoiceSource.remainingAmount;
   const paymentMode = invoiceSource.paymentMode;
 
-  const invoiceText = buildInvoiceText({
-    orderId: resolvedOrderId,
-    invoiceDate: resolvedInvoiceDate,
-    customerName,
-    phone,
-    address,
-    framePrice,
-    lensPrice,
-    discount,
-    totalPayable,
-    paidAmount,
-    remainingAmount,
-    lensType,
-    paymentMode,
-  });
-  const whatsappMessage = buildWhatsappMessage({
-    orderId: resolvedOrderId,
-    invoiceDate: resolvedInvoiceDate,
-    customerName,
-    phone,
-    address,
-    totalPayable,
-    paidAmount,
-    remainingAmount,
-    lensType,
-    paymentMode,
-  });
-  const customerWhatsappNumber = normalizeWhatsappNumber(phone);
-
   const buildPdfBytes = () => buildInvoicePdf({
     orderId: resolvedOrderId,
     invoiceDate: resolvedInvoiceDate,
@@ -263,7 +234,7 @@ export default function InvoiceScreen() {
     }, [handleExitCompletedOrder])
   );
 
-  const shareInvoicePdfFile = async () => {
+  const createInvoicePdfFile = async () => {
     const pdfBytes = await buildPdfBytes();
     const fileName = `${resolvedOrderId || 'invoice'}.pdf`;
     const fileUri = `${FileSystem.cacheDirectory || FileSystem.documentDirectory}${fileName}`;
@@ -276,55 +247,65 @@ export default function InvoiceScreen() {
       encoding: FileSystem.EncodingType.Base64,
     });
 
-    const canShare = await Sharing.isAvailableAsync();
-    if (!canShare) {
-      throw new Error('Sharing is not available on this device.');
-    }
-
-    await Sharing.shareAsync(fileUri, {
-      mimeType: 'application/pdf',
-      UTI: 'com.adobe.pdf',
-      dialogTitle: 'Share Invoice PDF',
-    });
-
     return fileUri;
   };
 
   const handleShare = async () => {
-    const encodedMessage = encodeURIComponent(whatsappMessage);
-    const whatsappAppUrl = customerWhatsappNumber
-      ? `whatsapp://send?phone=${customerWhatsappNumber}&text=${encodedMessage}`
-      : `whatsapp://send?text=${encodedMessage}`;
-    const whatsappWebUrl = customerWhatsappNumber
-      ? `https://wa.me/${customerWhatsappNumber}?text=${encodedMessage}`
-      : `https://wa.me/?text=${encodedMessage}`;
-
-    if (Platform.OS === 'web') {
-      try {
-        if (globalThis.open) {
-          globalThis.open(whatsappWebUrl, '_blank', 'noopener,noreferrer');
-          return;
-        }
-      } catch {}
-
-      try {
-        await Share.share({
-          message: invoiceText,
-        });
-      } catch {}
-      return;
-    }
-
     try {
-      const canOpenWhatsapp = await Linking.canOpenURL(whatsappAppUrl);
-      if (!canOpenWhatsapp) {
-        Alert.alert('WhatsApp not installed', 'Please install WhatsApp to share this invoice.');
+      if (Platform.OS === 'web') {
+        const pdfBytes = await buildPdfBytes();
+        const canUseWebShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+        if (canUseWebShare) {
+          const pdfFile = new File([pdfBytes], `${resolvedOrderId || 'invoice'}.pdf`, {
+            type: 'application/pdf',
+          });
+
+          const canShareFile = typeof navigator.canShare === 'function'
+            ? navigator.canShare({ files: [pdfFile] })
+            : true;
+
+          if (canShareFile) {
+            await navigator.share({
+              title: `Invoice ${resolvedOrderId || ''}`.trim(),
+              text: 'Please find the invoice PDF attached.',
+              files: [pdfFile],
+            });
+            return;
+          }
+        }
+
+        const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const anchor = globalThis.document?.createElement('a');
+
+        if (anchor) {
+          anchor.href = url;
+          anchor.download = `${resolvedOrderId || 'invoice'}.pdf`;
+          anchor.click();
+          URL.revokeObjectURL(url);
+        }
+
+        Alert.alert(
+          'PDF ready',
+          'Direct WhatsApp PDF sharing is not available on this browser. The invoice PDF has been downloaded for manual sharing.'
+        );
         return;
       }
 
-      await Linking.openURL(whatsappAppUrl);
+      const fileUri = await createInvoicePdfFile();
+      const canShare = await Sharing.isAvailableAsync();
+      if (!canShare) {
+        throw new Error('Sharing is not available on this device.');
+      }
+
+      await Sharing.shareAsync(fileUri, {
+        mimeType: 'application/pdf',
+        UTI: 'com.adobe.pdf',
+        dialogTitle: 'Share Invoice PDF',
+      });
     } catch {
-      Alert.alert('WhatsApp unavailable', 'We could not open WhatsApp on this device.');
+      Alert.alert('Share unavailable', 'We could not prepare the invoice PDF for sharing right now.');
     }
   };
 
@@ -343,7 +324,18 @@ export default function InvoiceScreen() {
     }
 
     try {
-      await shareInvoicePdfFile();
+      const fileUri = await createInvoicePdfFile();
+      const canShare = await Sharing.isAvailableAsync();
+
+      if (!canShare) {
+        throw new Error('Sharing is not available on this device.');
+      }
+
+      await Sharing.shareAsync(fileUri, {
+        mimeType: 'application/pdf',
+        UTI: 'com.adobe.pdf',
+        dialogTitle: 'Share Invoice PDF',
+      });
     } catch {
       Alert.alert('Download unavailable', 'We could not share the PDF invoice on this device.');
     }
@@ -515,132 +507,6 @@ function MetaPair({ label, value }: { label: string; value: string }) {
       <Text style={styles.metaValue}>{value}</Text>
     </View>
   );
-}
-
-function buildInvoiceText({
-  orderId,
-  invoiceDate,
-  customerName,
-  phone,
-  address,
-  framePrice,
-  lensPrice,
-  discount,
-  totalPayable,
-  paidAmount,
-  remainingAmount,
-  lensType,
-  paymentMode,
-}: {
-  orderId: string;
-  invoiceDate: string;
-  customerName: string;
-  phone: string;
-  address: string;
-  framePrice: number;
-  lensPrice: number;
-  discount: number;
-  totalPayable: number;
-  paidAmount: number;
-  remainingAmount: number;
-  lensType: string;
-  paymentMode: string;
-}) {
-  return [
-    'Lens Corridor Invoice',
-    `Order ID: ${orderId}`,
-    `Date: ${invoiceDate}`,
-    '',
-    'Customer Details',
-    `Name: ${customerName}`,
-    `Phone: ${phone}`,
-    `Address: ${address}`,
-    '',
-    'Order Details',
-    `Lens Type: ${lensType}`,
-    'Quantity: 1',
-    `Frame: Rs. ${framePrice}`,
-    `Lens: Rs. ${lensPrice}`,
-    `Subtotal: Rs. ${framePrice + lensPrice}`,
-    `Discount: Rs. ${discount}`,
-    `Total Amount: Rs. ${totalPayable}`,
-    `Paid Now: Rs. ${paidAmount}`,
-    `Remaining Amount: Rs. ${remainingAmount}`,
-    '',
-    `Payment Mode: ${paymentMode}`,
-    '',
-    'Support: support@lenscorridor.com',
-  ].join('\n');
-}
-
-function buildWhatsappMessage({
-  orderId,
-  invoiceDate,
-  customerName,
-  phone,
-  address,
-  totalPayable,
-  paidAmount,
-  remainingAmount,
-  lensType,
-  paymentMode,
-}: {
-  orderId: string;
-  invoiceDate: string;
-  customerName: string;
-  phone: string;
-  address: string;
-  totalPayable: number;
-  paidAmount: number;
-  remainingAmount: number;
-  lensType: string;
-  paymentMode: string;
-}) {
-  return [
-    'Hello from Lens Corridor,',
-    '',
-    'Please find your invoice summary below:',
-    `Order ID: ${orderId}`,
-    `Invoice Date: ${invoiceDate}`,
-    '',
-    'Customer Details',
-    `Name: ${customerName}`,
-    `Mobile: ${phone}`,
-    `Address: ${address}`,
-    '',
-    'Order Summary',
-    `Lens Type: ${lensType}`,
-    `Total Amount: Rs. ${totalPayable.toLocaleString('en-IN')}`,
-    `Paid Amount: Rs. ${paidAmount.toLocaleString('en-IN')}`,
-    `Balance Amount: Rs. ${remainingAmount.toLocaleString('en-IN')}`,
-    `Payment Mode: ${paymentMode}`,
-    '',
-    'For any support, contact support@lenscorridor.com',
-    '',
-    'Thank you for choosing Lens Corridor.',
-  ].join('\n');
-}
-
-function normalizeWhatsappNumber(phone: string) {
-  const digits = phone.replace(/\D/g, '');
-
-  if (!digits) {
-    return '';
-  }
-
-  if (digits.length === 10) {
-    return `91${digits}`;
-  }
-
-  if (digits.length === 12 && digits.startsWith('91')) {
-    return digits;
-  }
-
-  if (digits.length > 10) {
-    return `91${digits.slice(-10)}`;
-  }
-
-  return '';
 }
 
 function InfoRow({ label, strong = false }: { label: string; strong?: boolean }) {

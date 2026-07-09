@@ -91,7 +91,7 @@ export default function OrdersScreen() {
   const [searching, setSearching] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [visibleCount, setVisibleCount] = useState(pageSize);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [activeDateField, setActiveDateField] = useState<DateFilterField | null>(null);
   const webDateInputRef = useRef<{
@@ -286,15 +286,14 @@ export default function OrdersScreen() {
     });
   }, [orders, searchValue, selectedDate, suggestions]);
 
-  const totalPages = Math.max(1, Math.ceil(visibleOrders.length / pageSize));
-  const paginatedOrders = useMemo(() => {
-    const startIndex = (currentPage - 1) * pageSize;
-    return visibleOrders.slice(startIndex, startIndex + pageSize);
-  }, [currentPage, pageSize, visibleOrders]);
-
   useEffect(() => {
-    setCurrentPage(1);
+    setVisibleCount(pageSize);
   }, [pageSize, searchValue, selectedDate]);
+
+  const renderedOrders = useMemo(
+    () => visibleOrders.slice(0, visibleCount),
+    [visibleCount, visibleOrders]
+  );
 
   const dateFilterSummary = useMemo(() => {
     if (selectedDate) {
@@ -359,27 +358,15 @@ export default function OrdersScreen() {
     input.click?.();
   }, []);
 
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  const handleLoadMore = useCallback(() => {
+    setVisibleCount((current) => {
+      if (current >= visibleOrders.length) {
+        return current;
+      }
 
-  const paginationItems = useMemo(() => {
-    if (totalPages <= 6) {
-      return Array.from({ length: totalPages }, (_, index) => index + 1);
-    }
-
-    if (currentPage <= 3) {
-      return [1, 2, 3, 4, '...', totalPages] as const;
-    }
-
-    if (currentPage >= totalPages - 2) {
-      return [1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages] as const;
-    }
-
-    return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages] as const;
-  }, [currentPage, totalPages]);
+      return Math.min(visibleOrders.length, current + pageSize);
+    });
+  }, [pageSize, visibleOrders.length]);
 
   return (
     <KeyboardAvoidingView
@@ -402,6 +389,15 @@ export default function OrdersScreen() {
             paddingHorizontal: viewport.horizontalPadding,
           },
         ]}
+        onScroll={({ nativeEvent }) => {
+          const { contentOffset, contentSize, layoutMeasurement } = nativeEvent;
+          const distanceFromBottom = contentSize.height - (contentOffset.y + layoutMeasurement.height);
+
+          if (distanceFromBottom < 120) {
+            handleLoadMore();
+          }
+        }}
+        scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
@@ -491,11 +487,7 @@ export default function OrdersScreen() {
                 maximumDate={new Date()}
               />
             </View>
-          ) : (
-            <Text style={styles.filterHintText}>
-              {Platform.OS === 'web' ? 'Click the date field to open the calendar.' : 'Tap date field to open the calendar.'}
-            </Text>
-          )}
+          ) : null}
 
           {(suggestions.length > 0 || searching) && searchValue.trim().length >= 2 ? (
             <View style={[styles.dropdown, isTablet && styles.dropdownTablet]}>
@@ -529,7 +521,7 @@ export default function OrdersScreen() {
           </View>
         ) : (
           <FlatList
-            data={paginatedOrders}
+            data={renderedOrders}
             key={isTablet ? 'grid' : 'list'}
             numColumns={isTablet ? 2 : 1}
             scrollEnabled={false}
@@ -547,44 +539,13 @@ export default function OrdersScreen() {
           />
         )}
 
-        {visibleOrders.length > pageSize ? (
-          <View style={styles.paginationRow}>
-            <TouchableOpacity
-              style={[styles.paginationNav, currentPage === 1 && styles.paginationNavDisabled]}
-              activeOpacity={0.86}
-              onPress={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              disabled={currentPage === 1}
-            >
-              <Text style={styles.paginationNavText}>{'<'}</Text>
-            </TouchableOpacity>
-
-            {paginationItems.map((item, index) => (
-              typeof item === 'number' ? (
-                <TouchableOpacity
-                  key={`${item}-${index}`}
-                  style={[styles.paginationPage, currentPage === item && styles.paginationPageActive]}
-                  activeOpacity={0.86}
-                  onPress={() => setCurrentPage(item)}
-                >
-                  <Text style={[styles.paginationPageText, currentPage === item && styles.paginationPageTextActive]}>
-                    {item}
-                  </Text>
-                </TouchableOpacity>
-              ) : (
-                <View key={`${item}-${index}`} style={styles.paginationEllipsisWrap}>
-                  <Text style={styles.paginationEllipsis}>{item}</Text>
-                </View>
-              )
-            ))}
-
-            <TouchableOpacity
-              style={[styles.paginationNav, currentPage === totalPages && styles.paginationNavDisabled]}
-              activeOpacity={0.86}
-              onPress={() => setCurrentPage((page) => Math.min(totalPages, page + 1))}
-              disabled={currentPage === totalPages}
-            >
-              <Text style={styles.paginationNavText}>{'>'}</Text>
-            </TouchableOpacity>
+        {renderedOrders.length < visibleOrders.length ? (
+          <View style={styles.loadingMoreWrap}>
+            <Text style={styles.loadingMoreText}>Scroll to load more orders</Text>
+          </View>
+        ) : renderedOrders.length > 0 ? (
+          <View style={styles.endOfListWrap}>
+            <Text style={styles.endOfListText}>You have reached the end of your order history.</Text>
           </View>
         ) : null}
       </ScrollView>
@@ -1124,67 +1085,25 @@ const styles = StyleSheet.create({
     color: '#6E7584',
     fontSize: 13,
   },
-  paginationRow: {
-    flexDirection: 'row',
+  loadingMoreWrap: {
+    paddingVertical: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 12,
-    marginBottom: 8,
-    flexWrap: 'wrap',
-    gap: 4,
   },
-  paginationNav: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#F1F4F8',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: 4,
-  },
-  paginationNavDisabled: {
-    opacity: 0.45,
-  },
-  paginationNavText: {
-    fontSize: 13,
-    color: '#8A91A1',
-    fontWeight: '700',
-  },
-  paginationPage: {
-    minWidth: 36,
-    height: 36,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#E3E8F1',
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    marginHorizontal: 4,
-  },
-  paginationPageActive: {
-    borderColor: '#AFCBFF',
-    backgroundColor: '#EAF2FF',
-  },
-  paginationPageText: {
-    fontSize: 13,
-    color: '#5F6778',
-    fontWeight: '500',
-  },
-  paginationPageTextActive: {
-    color: Colors.primary,
-    fontWeight: '700',
-  },
-  paginationEllipsisWrap: {
-    minWidth: 28,
-    minHeight: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: 2,
-  },
-  paginationEllipsis: {
-    fontSize: 13,
-    color: '#8A91A1',
+  loadingMoreText: {
+    fontSize: 12,
     fontWeight: '600',
+    color: '#8A91A1',
+  },
+  endOfListWrap: {
+    paddingTop: 6,
+    paddingBottom: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  endOfListText: {
+    fontSize: 11.5,
+    color: '#7A8293',
+    fontWeight: '500',
   },
 });
