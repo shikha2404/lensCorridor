@@ -4,6 +4,7 @@ import {
   Image,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -111,6 +112,7 @@ function mergePaymentUpdate(
 
 export default function OrderDetailsScreen() {
   const viewport = useResponsiveMetrics();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { orderId } = useLocalSearchParams<{ orderId?: string }>();
   const { draft, updateDraft } = useOrderFlow();
   const isTablet = viewport.isTablet;
@@ -284,6 +286,8 @@ export default function OrderDetailsScreen() {
   const effectivePaymentMode = getEffectivePaymentMode(order);
   const hasPendingPayment = remainingAmount > 0;
   const canReorder = !hasPendingPayment;
+  const imagePreviewWidth = Math.max(280, Math.min(windowWidth - (isTablet ? 88 : 28), 1280));
+  const imagePreviewHeight = Math.max(240, Math.min(windowHeight - (isTablet ? 112 : 72), 920));
   const handleReorder = () => {
     updateDraft(buildDraftFromOrder(order, draft));
     router.push('/billing');
@@ -563,29 +567,37 @@ export default function OrderDetailsScreen() {
         animationType="fade"
         onRequestClose={() => setImagePreviewOpen(false)}
       >
-        <TouchableWithoutFeedback onPress={() => setImagePreviewOpen(false)}>
-          <View style={styles.imagePreviewOverlay}>
-            <TouchableOpacity
-              style={styles.imagePreviewClose}
-              activeOpacity={0.86}
-              onPress={() => setImagePreviewOpen(false)}
-            >
-              <X size={18} color="#FFFFFF" />
-            </TouchableOpacity>
+        <View style={styles.imagePreviewOverlay}>
+          <Pressable style={styles.imagePreviewBackdrop} onPress={() => setImagePreviewOpen(false)} />
 
-            <TouchableWithoutFeedback>
-              <View style={styles.imagePreviewContent}>
-                {frameImage ? (
-                  <Image
-                    source={{ uri: frameImage }}
-                    resizeMode="contain"
-                    style={[styles.imagePreview, isTablet && styles.imagePreviewTablet]}
-                  />
-                ) : null}
-              </View>
-            </TouchableWithoutFeedback>
-          </View>
-        </TouchableWithoutFeedback>
+          <TouchableOpacity
+            style={styles.imagePreviewClose}
+            activeOpacity={0.86}
+            onPress={() => setImagePreviewOpen(false)}
+          >
+            <X size={18} color="#FFFFFF" />
+          </TouchableOpacity>
+
+          <TouchableWithoutFeedback>
+            <View
+              style={[
+                styles.imagePreviewContent,
+                {
+                  width: imagePreviewWidth,
+                  height: imagePreviewHeight,
+                },
+              ]}
+            >
+              {frameImage ? (
+                <Image
+                  source={{ uri: frameImage }}
+                  resizeMode="contain"
+                  style={styles.imagePreview}
+                />
+              ) : null}
+            </View>
+          </TouchableWithoutFeedback>
+        </View>
       </Modal>
 
       <Modal
@@ -1268,6 +1280,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingVertical: 0,
   },
+  imagePreviewBackdrop: {
+    ...StyleSheet.absoluteFill,
+  },
   imagePreviewClose: {
     position: 'absolute',
     top: Platform.OS === 'ios' ? 54 : 20,
@@ -1281,17 +1296,13 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   imagePreviewContent: {
-    width: '100%',
-    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
+    maxWidth: '100%',
+    maxHeight: '100%',
   },
   imagePreview: {
     width: '100%',
     height: '100%',
-  },
-  imagePreviewTablet: {
-    width: '92%',
-    height: '92%',
   },
 });

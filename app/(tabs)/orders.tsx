@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { History, Phone, Search } from 'lucide-react-native';
+import { History, Phone, Search, X } from 'lucide-react-native';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import {
   fetchOrderPlacements,
@@ -74,14 +74,13 @@ function getEndOfDay(date: Date) {
 }
 
 type DateFilterField = 'single';
-type PaymentModeFilter = 'all' | 'Cash' | 'Card' | 'Online';
 type PaymentStatusFilter = 'all' | 'paid' | 'partial';
 
 export default function OrdersScreen() {
   const viewport = useResponsiveMetrics();
   const isTablet = viewport.isTablet;
   const isLandscape = viewport.isLandscape;
-  const bottomSafeSpace = useTabScreenBottomSpace(isTablet ? (isLandscape ? 28 : 32) : 20);
+  const bottomSafeSpace = useTabScreenBottomSpace(isTablet ? (isLandscape ? 20 : 24) : 16);
   const pageSize = viewport.isTabletLandscape ? 6 : isTablet ? 4 : 6;
   const initialLoadLimit = viewport.isTabletLandscape ? 12 : isTablet ? 8 : 6;
   const headerIconSize = isTablet ? scaleForTablet(14, 18, 20) : 14;
@@ -96,7 +95,6 @@ export default function OrdersScreen() {
   const [visibleCount, setVisibleCount] = useState(pageSize);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [activeDateField, setActiveDateField] = useState<DateFilterField | null>(null);
-  const [paymentModeFilter, setPaymentModeFilter] = useState<PaymentModeFilter>('all');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState<PaymentStatusFilter>('all');
   const webDateInputRef = useRef<{
     click?: () => void;
@@ -276,10 +274,6 @@ export default function OrdersScreen() {
         }
       }
 
-      if (paymentModeFilter !== 'all' && (item.billing.paymentMode || '-') !== paymentModeFilter) {
-        return false;
-      }
-
       if (paymentStatusFilter === 'paid' && Number(item.billing.remainingAmount ?? 0) > 0) {
         return false;
       }
@@ -306,11 +300,11 @@ export default function OrdersScreen() {
             || item.orderNumber.toLowerCase().includes(trimmedQuery)
           ));
     });
-  }, [orders, paymentModeFilter, paymentStatusFilter, searchValue, selectedDate, suggestions]);
+  }, [orders, paymentStatusFilter, searchValue, selectedDate, suggestions]);
 
   useEffect(() => {
     setVisibleCount(pageSize);
-  }, [pageSize, paymentModeFilter, paymentStatusFilter, searchValue, selectedDate]);
+  }, [pageSize, paymentStatusFilter, searchValue, selectedDate]);
 
   const renderedOrders = useMemo(
     () => visibleOrders.slice(0, visibleCount),
@@ -397,7 +391,10 @@ export default function OrdersScreen() {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
     >
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>My Order</Text>
+        <View style={styles.headerTitleRow}>
+          <History size={headerIconSize} color={Colors.primary} />
+          <Text style={styles.headerTitle}>Order History</Text>
+        </View>
       </View>
 
       <ScrollView
@@ -425,97 +422,93 @@ export default function OrdersScreen() {
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       >
         <View style={styles.sectionHeader}>
-          <View style={styles.sectionLabelRow}>
-            <History size={headerIconSize} color={Colors.primary} />
-            <Text style={[styles.sectionLabel, isTablet && styles.sectionLabelTablet]}>Order History</Text>
-            {refreshing ? <ActivityIndicator size="small" color={Colors.primary} style={styles.headerSpinner} /> : null}
-          </View>
-
-          <View style={[styles.controlsRow, isTablet && styles.controlsRowTablet]}>
-            <View style={[styles.searchFieldWrap, styles.controlHalf, isTablet && styles.controlHalfTablet, isTablet && styles.searchFieldWrapTablet]}>
-              <Text style={styles.filterLabel}>Search</Text>
-              <View style={[styles.searchWrap, isTablet && styles.searchWrapTablet]}>
-                <Search size={searchIconSize} color="#BABFCB" />
-                <TextInput
-                  value={searchValue}
-                  onChangeText={setSearchValue}
-                  placeholder="Search by customer name or mobile number"
-                  placeholderTextColor="#A0A5B1"
-                  keyboardType="default"
-                  style={[styles.searchInput, isTablet && styles.searchInputTablet]}
-                />
-              </View>
+          {refreshing ? (
+            <View style={styles.refreshRow}>
+              <ActivityIndicator size="small" color={Colors.primary} style={styles.headerSpinner} />
+              <Text style={styles.refreshText}>Refreshing orders</Text>
             </View>
+          ) : null}
 
-            <View style={[styles.dateFieldWrap, styles.controlHalf, isTablet && styles.controlHalfTablet, isTablet && styles.dateFieldWrapTablet]}>
-              <Text style={styles.filterLabel}>Date</Text>
-              {Platform.OS === 'web' ? (
-                <TouchableOpacity
-                  activeOpacity={0.86}
-                  style={[styles.filterInputButton, isTablet && styles.filterInputTablet, styles.webDateInputWrap]}
-                  onPress={openWebDatePicker}
-                >
-                  <Text
-                    style={[styles.filterInputText, !selectedDate && styles.filterInputPlaceholder]}
-                    pointerEvents="none"
-                  >
-                    {selectedDate ? formatFilterDate(selectedDate) : 'Select date'}
-                  </Text>
-                  {createElement('input', {
-                    ref: webDateInputRef,
-                    type: 'date',
-                    value: selectedDate ? formatFilterDateForInput(selectedDate) : '',
-                    max: formatFilterDateForInput(new Date()),
-                    onChange: (event: { target: { value: string } }) => handleWebDateChange(event.target.value),
-                    style: styles.webDateInput as unknown as object,
-                  })}
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  activeOpacity={0.86}
-                  style={[styles.filterInputButton, isTablet && styles.filterInputTablet]}
-                  onPress={() => setActiveDateField('single')}
-                >
-                  <Text style={[styles.filterInputText, !selectedDate && styles.filterInputPlaceholder]}>
-                    {selectedDate ? formatFilterDate(selectedDate) : 'Select date'}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </View>
-
-          <View style={[styles.filterGroupBlock, isTablet && styles.filterGroupBlockTablet]}>
-            <Text style={styles.filterGroupLabel}>Payment Filters</Text>
-            <View style={styles.paymentFilterRow}>
-              <View style={styles.paymentFilterColumn}>
-                <View style={styles.filterSectionPill}>
-                  <Text style={styles.filterSectionPillText}>Mode</Text>
-                </View>
-                <View style={styles.paymentFilterChipRow}>
-                  {([
-                    { key: 'all', label: 'All' },
-                    { key: 'Cash', label: 'Cash' },
-                    { key: 'Card', label: 'Card' },
-                    { key: 'Online', label: 'Online' },
-                  ] as Array<{ key: PaymentModeFilter; label: string }>).map((item) => (
+          <View style={styles.filterPanel}>
+            <View style={[styles.controlsRow, isTablet && styles.controlsRowTablet]}>
+              <View style={[styles.searchFieldWrap, styles.controlHalf, isTablet && styles.controlHalfTablet, isTablet && styles.searchFieldWrapTablet]}>
+                <Text style={styles.filterLabel}>Search</Text>
+                <View style={[styles.searchWrap, isTablet && styles.searchWrapTablet]}>
+                  <Search size={searchIconSize} color="#BABFCB" />
+                  <TextInput
+                    value={searchValue}
+                    onChangeText={setSearchValue}
+                    placeholder="Search by customer name or mobile number"
+                    placeholderTextColor="#A0A5B1"
+                    keyboardType="default"
+                    style={[styles.searchInput, isTablet && styles.searchInputTablet]}
+                  />
+                  {searchValue.trim().length > 0 ? (
                     <TouchableOpacity
-                      key={item.key}
-                      style={[styles.filterChip, styles.paymentFilterChip, paymentModeFilter === item.key && styles.filterChipActive]}
-                      activeOpacity={0.86}
-                      onPress={() => setPaymentModeFilter(item.key)}
+                      activeOpacity={0.8}
+                      onPress={() => {
+                        setSearchValue('');
+                        setSuggestions([]);
+                      }}
+                      style={styles.inputClearButton}
                     >
-                      <Text style={[styles.filterChipText, paymentModeFilter === item.key && styles.filterChipTextActive]}>
-                        {item.label}
-                      </Text>
+                      <X size={isTablet ? 16 : 14} color="#7D8698" />
                     </TouchableOpacity>
-                  ))}
+                  ) : null}
                 </View>
               </View>
 
-              <View style={styles.paymentFilterColumn}>
-                <View style={styles.filterSectionPill}>
-                  <Text style={styles.filterSectionPillText}>Status</Text>
+              <View style={[styles.dateFieldWrap, styles.controlHalf, isTablet && styles.controlHalfTablet, isTablet && styles.dateFieldWrapTablet]}>
+                <View style={styles.filterLabelRow}>
+                  <Text style={styles.filterLabel}>Date</Text>
+                  {selectedDate ? (
+                    <TouchableOpacity
+                      activeOpacity={0.82}
+                      onPress={() => {
+                        setSelectedDate(null);
+                        setActiveDateField(null);
+                      }}
+                    >
+                      <Text style={styles.inlineClearText}>Clear</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
+                {Platform.OS === 'web' ? (
+                  <TouchableOpacity
+                    activeOpacity={0.86}
+                    style={[styles.filterInputButton, isTablet && styles.filterInputTablet, styles.webDateInputWrap]}
+                    onPress={openWebDatePicker}
+                  >
+                    <Text
+                      style={[styles.filterInputText, !selectedDate && styles.filterInputPlaceholder]}
+                      pointerEvents="none"
+                    >
+                      {selectedDate ? formatFilterDate(selectedDate) : 'Select date'}
+                    </Text>
+                    {createElement('input', {
+                      ref: webDateInputRef,
+                      type: 'date',
+                      value: selectedDate ? formatFilterDateForInput(selectedDate) : '',
+                      max: formatFilterDateForInput(new Date()),
+                      onChange: (event: { target: { value: string } }) => handleWebDateChange(event.target.value),
+                      style: styles.webDateInput as unknown as object,
+                    })}
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    activeOpacity={0.86}
+                    style={[styles.filterInputButton, isTablet && styles.filterInputTablet]}
+                    onPress={() => setActiveDateField('single')}
+                  >
+                    <Text style={[styles.filterInputText, !selectedDate && styles.filterInputPlaceholder]}>
+                      {selectedDate ? formatFilterDate(selectedDate) : 'Select date'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              <View style={[styles.statusFieldWrap, styles.controlHalf, isTablet && styles.controlHalfTablet, isTablet && styles.statusFieldWrapTablet]}>
+                <Text style={styles.filterLabel}>Payment Status</Text>
                 <View style={styles.paymentFilterChipRow}>
                   {([
                     { key: 'all', label: 'All' },
@@ -536,7 +529,6 @@ export default function OrdersScreen() {
                 </View>
               </View>
             </View>
-          </View>
 
           {(selectedDate) ? (
             <View style={styles.filterMetaRow}>
@@ -552,6 +544,7 @@ export default function OrdersScreen() {
               </TouchableOpacity>
             </View>
           ) : null}
+          </View>
 
           {Platform.OS !== 'web' && activeDateField ? (
             <View style={styles.pickerWrap}>
@@ -604,11 +597,15 @@ export default function OrdersScreen() {
             columnWrapperStyle={isTablet ? styles.gridRow : undefined}
             keyExtractor={(item) => item.id}
             contentContainerStyle={styles.listContent}
-            ListEmptyComponent={<Text style={styles.emptyText}>No matching orders found.</Text>}
-            renderItem={({ item, index }) => (
+            ListEmptyComponent={(
+              <View style={styles.emptyStateCard}>
+                <Text style={styles.emptyStateTitle}>No matching orders found</Text>
+                <Text style={styles.emptyStateText}>Try another customer name, mobile number, or clear your filters.</Text>
+              </View>
+            )}
+            renderItem={({ item }) => (
               <OrderHistoryCard
                 order={item}
-                highlighted={index === 1}
                 isTablet={isTablet}
               />
             )}
@@ -631,11 +628,9 @@ export default function OrdersScreen() {
 
 function OrderHistoryCard({
   order,
-  highlighted,
   isTablet,
 }: {
   order: OrderPlacementRecord;
-  highlighted?: boolean;
   isTablet: boolean;
 }) {
   const frameImage = order.frame.images.find((item) => item.image)?.image;
@@ -644,32 +639,32 @@ function OrderHistoryCard({
     month: 'short',
   });
   const cardWidth = isTablet ? '49%' : '100%';
-  const paidAmount = Number(order.billing.paidAmount ?? 0);
   const remainingAmount = Number(order.billing.remainingAmount ?? 0);
-  const paymentMode = order.billing.paymentMode || '-';
+  const lensSummary = order.lensSelection.lensCategory || order.lensSelection.powerType || 'Lens';
+  const totalPayable = Number(order.billing.totalPayable ?? 0).toLocaleString('en-IN');
+  const frameTitle = order.frame.selectedShape?.trim() || 'Lenscorridor frame';
 
   return (
     <TouchableOpacity
       style={[
         styles.orderCard,
-        highlighted && styles.orderCardHighlighted,
         isTablet && styles.orderCardTablet,
         { width: cardWidth },
       ]}
       activeOpacity={0.9}
       onPress={() => router.push({ pathname: '/order-details', params: { orderId: order.id } })}
     >
-      <View style={styles.customerRow}>
-        <Text style={[styles.customerMeta, isTablet && styles.customerMetaTablet]}>
-          Customer Name - <Text style={styles.customerMetaStrong}>{order.customer.name || 'Customer'}</Text>
+      <View style={styles.customerStripRow}>
+        <Text style={styles.customerStripText} numberOfLines={1}>
+          Customer Name - <Text style={styles.customerStripStrong}>{order.customer.name || 'Customer'}</Text>
         </Text>
-        <View style={styles.customerPhoneWrap}>
-          <Phone size={isTablet ? scaleForTablet(11, 15, 17) : 11} color={Colors.primary} />
+        <View style={styles.phoneMetaRow}>
+          <Phone size={isTablet ? scaleForTablet(10, 12, 14) : 10} color={Colors.primary} />
           <Text style={[styles.customerPhone, isTablet && styles.customerPhoneTablet]}>{order.customer.phone}</Text>
         </View>
       </View>
 
-      <View style={styles.productRow}>
+      <View style={styles.cardTopRow}>
         <View style={[styles.productImageShell, isTablet && styles.productImageShellTablet]}>
           {frameImage ? (
             <Image source={{ uri: frameImage }} resizeMode="contain" style={styles.productImage} />
@@ -679,40 +674,33 @@ function OrderHistoryCard({
         </View>
 
         <View style={styles.productBody}>
-          <Text style={[styles.productTitle, isTablet && styles.productTitleTablet]}>Lenscorridor frame</Text>
-          <Text style={[styles.productSub, isTablet && styles.productSubTablet]}>
-            Frame + {order.lensSelection.lensCategory || order.lensSelection.powerType || 'Lens'}
+          <Text style={[styles.productTitle, isTablet && styles.productTitleTablet]}>
+            {frameTitle}
           </Text>
-          <Text style={[styles.productPrice, isTablet && styles.productPriceTablet]}>Rs. {order.billing.totalPayable}</Text>
+
+          <Text style={[styles.productSub, isTablet && styles.productSubTablet]}>
+            Frame + {lensSummary}
+          </Text>
+
+          <Text style={[styles.productPrice, isTablet && styles.productPriceTablet]}>
+            Rs. {totalPayable}
+          </Text>
         </View>
       </View>
 
       <View style={[styles.footerRow, isTablet && styles.footerRowTablet]}>
         <FooterMeta label="Order ID:" value={order.orderNumber} isTablet={isTablet} />
         <FooterMeta label="Order Date:" value={orderDate} centered isTablet={isTablet} />
-        <FooterMeta label="Total Price:" value={`Rs. ${order.billing.totalPayable}`} right isTablet={isTablet} />
-      </View>
-
-      <View style={styles.paymentSummaryRow}>
-        <Text style={styles.paymentSummaryText}>
-          Paid: Rs. {paidAmount.toLocaleString('en-IN')}
-        </Text>
-        <Text style={styles.paymentSummaryText}>
-          Mode: {paymentMode}
-        </Text>
+        <FooterMeta label="Total Price:" value={`Rs. ${totalPayable}`} right isTablet={isTablet} />
       </View>
 
       {remainingAmount > 0 ? (
-        <View style={styles.pendingPaymentRow}>
+        <View style={styles.pendingPaymentRowCompact}>
           <Text style={styles.pendingPaymentText}>
             Pending payment: Rs. {remainingAmount.toLocaleString('en-IN')}
           </Text>
         </View>
-      ) : (
-        <View style={styles.completedPaymentRow}>
-          <Text style={styles.completedPaymentText}>Fully paid</Text>
-        </View>
-      )}
+      ) : null}
     </TouchableOpacity>
   );
 }
@@ -762,6 +750,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#EAEDF3',
   },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   headerTitle: {
     fontSize: 17,
     fontWeight: '500',
@@ -771,40 +764,53 @@ const styles = StyleSheet.create({
   sectionHeader: {
     position: 'relative',
     zIndex: 2,
+    marginBottom: 8,
   },
-  sectionLabelRow: {
+  refreshRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 12,
-  },
-  sectionLabel: {
-    marginLeft: 6,
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#252A33',
+    marginBottom: 8,
   },
   headerSpinner: {
-    marginLeft: 8,
+    marginRight: 6,
   },
-  sectionLabelTablet: {
-    marginLeft: 8,
+  refreshText: {
+    fontSize: 11.5,
+    color: '#667085',
+    fontWeight: '600',
+  },
+  filterPanel: {
+    padding: 10,
+    borderRadius: 16,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E7ECF3',
+    ...Shadow.sm,
   },
   searchWrap: {
-    minHeight: 42,
-    borderRadius: 8,
+    minHeight: 40,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E1E5EE',
-    backgroundColor: Colors.white,
+    backgroundColor: '#FBFCFE',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
-    marginBottom: 12,
     width: '100%',
   },
   searchWrapTablet: {
     borderRadius: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     marginBottom: 0,
+  },
+  inputClearButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F2F5FA',
+    marginLeft: 6,
   },
   searchInput: {
     flex: 1,
@@ -820,11 +826,11 @@ const styles = StyleSheet.create({
   },
   controlsRow: {
     width: '100%',
-    marginBottom: 10,
+    marginBottom: 8,
   },
   controlsRowTablet: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'flex-start',
   },
   controlHalf: {
     width: '100%',
@@ -834,29 +840,41 @@ const styles = StyleSheet.create({
   },
   searchFieldWrap: {
     width: '100%',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   searchFieldWrapTablet: {
     marginBottom: 0,
   },
   dateFieldWrap: {
     width: '100%',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   dateFieldWrapTablet: {
     marginBottom: 0,
     marginLeft: 10,
   },
+  statusFieldWrap: {
+    width: '100%',
+    marginBottom: 8,
+  },
+  statusFieldWrapTablet: {
+    marginBottom: 0,
+    marginLeft: 10,
+  },
+  filterLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   filterMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 2,
-    marginBottom: 4,
+    marginTop: 6,
   },
   filterGroupLabel: {
-    marginBottom: 6,
-    fontSize: 11.5,
+    marginBottom: 4,
+    fontSize: 11,
     fontWeight: '700',
     color: '#5E6675',
   },
@@ -869,29 +887,23 @@ const styles = StyleSheet.create({
   paymentFilterRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
+    gap: 10,
   },
   paymentFilterColumn: {
     flex: 1,
     minWidth: 0,
   },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 10,
-  },
   paymentFilterChipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 8,
+    gap: 6,
+    marginTop: 6,
   },
   filterChip: {
-    minHeight: 34,
+    minHeight: 30,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    backgroundColor: '#F8FAFD',
+    paddingHorizontal: 10,
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
     borderColor: '#DCE4EF',
     alignItems: 'center',
@@ -912,16 +924,8 @@ const styles = StyleSheet.create({
   paymentFilterChip: {
     flexGrow: 1,
   },
-  filterSectionPill: {
-    minHeight: 34,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    backgroundColor: '#EEF2F7',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterSectionPillText: {
-    fontSize: 11.5,
+  filterSectionLabel: {
+    fontSize: 10.5,
     fontWeight: '700',
     color: '#667085',
   },
@@ -930,18 +934,23 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: Colors.primary,
   },
-  filterLabel: {
+  inlineClearText: {
     fontSize: 11.5,
-    fontWeight: '500',
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  filterLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
     color: '#5E6675',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   filterInputButton: {
     minHeight: 40,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E1E5EE',
-    backgroundColor: '#FDFEFF',
+    backgroundColor: '#FBFCFE',
     paddingHorizontal: 12,
     alignItems: 'flex-start',
     justifyContent: 'center',
@@ -1000,7 +1009,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E6EAF1',
-    marginBottom: 12,
+    marginTop: 8,
+    marginBottom: 8,
     ...Shadow.md,
   },
   dropdownTablet: {},
@@ -1032,7 +1042,7 @@ const styles = StyleSheet.create({
     color: Colors.error,
   },
   listContent: {
-    paddingTop: 4,
+    paddingTop: 2,
   },
   gridRow: {
     justifyContent: 'space-between',
@@ -1041,67 +1051,65 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.white,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E9EDF4',
-    padding: 10,
-    marginBottom: 12,
+    borderColor: '#E5E8EF',
+    padding: 0,
+    marginBottom: 10,
     ...Shadow.sm,
   },
   orderCardTablet: {
-    borderRadius: 18,
-    padding: 16,
-    marginBottom: 16,
+    borderRadius: 16,
+    marginBottom: 12,
   },
-  orderCardHighlighted: {
-    borderColor: '#F0A252',
-  },
-  customerRow: {
+  customerStripRow: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    justifyContent: 'space-between',
+    gap: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#EEF1F6',
   },
-  customerMeta: {
+  customerStripText: {
     flex: 1,
-    fontSize: 10.5,
-    color: '#8B92A1',
-    marginRight: 8,
+    fontSize: 11.5,
+    color: '#7B8494',
   },
-  customerMetaTablet: {
-    marginRight: 12,
-  },
-  customerMetaStrong: {
+  customerStripStrong: {
     color: '#20242B',
     fontWeight: '600',
   },
-  customerPhoneWrap: {
+  cardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  phoneMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   customerPhone: {
     marginLeft: 4,
-    fontSize: 10.5,
+    fontSize: 11,
     color: '#20242B',
   },
   customerPhoneTablet: {
     marginLeft: 6,
   },
-  productRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
   productImageShell: {
-    width: 104,
-    height: 64,
+    width: 116,
+    height: 80,
     borderRadius: 10,
-    backgroundColor: '#F6F8FC',
+    backgroundColor: '#F8FAFD',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   productImageShellTablet: {
-    width: 132,
-    height: 84,
-    borderRadius: 14,
+    width: 120,
+    height: 82,
+    borderRadius: 10,
   },
   productImage: {
     width: '100%',
@@ -1121,44 +1129,46 @@ const styles = StyleSheet.create({
   },
   productBody: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: 14,
+    minWidth: 0,
+    justifyContent: 'center',
   },
   productTitle: {
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '600',
     color: '#20242B',
   },
   productTitleTablet: {
-    fontWeight: '600',
+    fontSize: 13.5,
   },
   productSub: {
     marginTop: 4,
-    fontSize: 10.5,
-    color: '#878E9D',
+    fontSize: 11,
+    color: '#8B92A1',
   },
   productSubTablet: {
-    marginTop: 6,
+    marginTop: 4,
   },
   productPrice: {
-    marginTop: 6,
-    fontSize: 16,
+    marginTop: 8,
+    fontSize: 15,
     fontWeight: '700',
     color: Colors.primary,
   },
   productPriceTablet: {
-    marginTop: 8,
+    fontSize: 16,
   },
   footerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 10,
-    paddingTop: 8,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
     borderTopWidth: 1,
-    borderTopColor: '#EFF2F6',
+    borderTopColor: '#EEF1F6',
   },
   footerRowTablet: {
-    marginTop: 14,
-    paddingTop: 12,
+    paddingTop: 10,
   },
   footerMeta: {
     flex: 1,
@@ -1170,67 +1180,54 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   footerLabel: {
-    fontSize: 9.5,
+    fontSize: 10.5,
     color: '#8A91A1',
   },
-  footerLabelTablet: {
-    lineHeight: 18,
-  },
+  footerLabelTablet: {},
   footerValue: {
-    marginTop: 2,
-    fontSize: 10.5,
+    marginTop: 3,
+    fontSize: 11.5,
     color: '#20242B',
     fontWeight: '500',
   },
-  footerValueTablet: {
-    marginTop: 4,
-    fontWeight: '600',
-  },
-  pendingPaymentRow: {
-    marginTop: 10,
-    borderRadius: 12,
+  footerValueTablet: {},
+  pendingPaymentRowCompact: {
+    marginHorizontal: 12,
+    marginBottom: 12,
+    marginTop: 2,
+    borderRadius: 8,
     backgroundColor: '#FFF7ED',
     borderWidth: 1,
     borderColor: '#F5D2A7',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   pendingPaymentText: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#B45309',
-    fontWeight: '700',
-  },
-  paymentSummaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginTop: 10,
-  },
-  paymentSummaryText: {
-    flex: 1,
-    fontSize: 11.5,
-    color: '#5F6778',
     fontWeight: '600',
   },
-  completedPaymentRow: {
-    marginTop: 10,
-    borderRadius: 12,
-    backgroundColor: '#ECFDF3',
-    borderWidth: 1,
-    borderColor: '#B7E4C7',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  completedPaymentText: {
-    fontSize: 12,
-    color: '#17803D',
-    fontWeight: '700',
-  },
-  emptyText: {
+  emptyStateCard: {
+    marginTop: 6,
     paddingVertical: 28,
+    paddingHorizontal: 18,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E4EAF2',
+    backgroundColor: Colors.white,
+    alignItems: 'center',
+    ...Shadow.sm,
+  },
+  emptyStateTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#20242B',
+  },
+  emptyStateText: {
+    marginTop: 6,
     textAlign: 'center',
     color: '#6E7584',
-    fontSize: 13,
+    fontSize: 12.5,
   },
   loadingMoreWrap: {
     paddingVertical: 14,

@@ -327,7 +327,7 @@ export default function EyeTestHistoryScreen() {
               </Text>
             </View>
           </View>
-          <Text style={styles.searchHelperText}>Use customer name or last 10 digits of mobile number.</Text>
+         
           <View style={[styles.controlsRow, isTablet && styles.controlsRowTablet]}>
             <View style={[styles.controlBlock, styles.searchControlBlock]}>
               <Text style={styles.filterLabel}>Search</Text>
