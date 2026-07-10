@@ -9,7 +9,6 @@ import { ArrowLeft, ShoppingCart } from 'lucide-react-native';
 import { fetchFrameShapes } from '@/lib/api';
 import { FrameShape } from '@/lib/types';
 import { Colors, Spacing, Radius, Shadow } from '@/lib/theme';
-import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { useTabScreenBottomSpace } from '@/lib/tabBar';
 import { useResponsiveMetrics } from '@/lib/responsive';
@@ -41,7 +40,6 @@ const QUICK_CARDS = [
 ];
 
 export default function HomeScreen() {
-  const { signOut } = useAuth();
   const { width, height } = useWindowDimensions();
   const viewport = useResponsiveMetrics();
   const isSmallPhone = width < 390;
@@ -131,18 +129,23 @@ const shapeCardHeight =
   }, []);
 
   const handleBack = useCallback(() => {
-    signOut()
-      .catch(() => null)
-      .finally(() => {
-        router.replace('/');
-      });
-  }, [signOut]);
+    if (router.canGoBack()) {
+      router.back();
+      return true;
+    }
+
+    if (Platform.OS === 'android') {
+      BackHandler.exitApp();
+      return true;
+    }
+
+    return false;
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        handleBack();
-        return true;
+        return handleBack();
       });
 
       return () => {

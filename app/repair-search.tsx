@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
-import { ArrowLeft, FileSearch, Phone, Search, Wrench } from 'lucide-react-native';
+import { ArrowLeft, FileSearch, Phone, Search, Wrench, X } from 'lucide-react-native';
 import { useRepair } from '@/context/RepairContext';
 import {
   cancelRepairRequest,
@@ -301,6 +301,15 @@ export default function RepairSearchScreen() {
                 placeholderTextColor="#A3A7B3"
                 style={styles.searchInput}
               />
+              {query.trim().length > 0 ? (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => setQuery('')}
+                  style={styles.inputClearButton}
+                >
+                  <X size={14} color="#7D8698" />
+                </TouchableOpacity>
+              ) : null}
             </View>
 
             {searching ? <Text style={styles.searchingText}>Searching orders...</Text> : null}
@@ -584,6 +593,15 @@ const styles = StyleSheet.create({
     marginLeft: 8,
     fontSize: 13,
     color: '#1F2430',
+  },
+  inputClearButton: {
+    width: 28,
+    height: 28,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F2F5FA',
+    marginLeft: 6,
   },
   searchingText: {
     marginTop: 10,

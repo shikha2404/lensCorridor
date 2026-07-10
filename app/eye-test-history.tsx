@@ -135,8 +135,10 @@ export default function EyeTestHistoryScreen() {
   }, []);
 
   const filteredRecords = useMemo(() => {
-    const normalizedQuery = searchValue.trim().toLowerCase();
+    const trimmedQuery = searchValue.trim();
+    const normalizedQuery = trimmedQuery.toLowerCase();
     const normalizedPhoneQuery = searchValue.replace(/\D/g, '').slice(-10);
+    const isPhoneSearch = normalizedPhoneQuery.length > 0 && /^[\d\s()+-]+$/.test(trimmedQuery);
     const exactStart = selectedDate ? getStartOfDay(selectedDate) : null;
     const exactEnd = selectedDate ? getEndOfDay(selectedDate) : null;
 
@@ -153,10 +155,11 @@ export default function EyeTestHistoryScreen() {
         return true;
       }
 
-      return (
-        item.normalizedName.includes(normalizedQuery)
-        || item.normalizedPhone.includes(normalizedPhoneQuery)
-      );
+      if (isPhoneSearch) {
+        return item.normalizedPhone === normalizedPhoneQuery;
+      }
+
+      return item.normalizedName.includes(normalizedQuery);
     });
   }, [records, searchValue, selectedDate]);
 
@@ -339,6 +342,10 @@ export default function EyeTestHistoryScreen() {
                   placeholderTextColor={Colors.gray400}
                   style={styles.searchInput}
                   keyboardType="default"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="off"
+                  textContentType="none"
                 />
                 {searchValue ? (
                   <TouchableOpacity
@@ -803,7 +810,6 @@ const styles = StyleSheet.create({
     color: Colors.gray400,
   },
   searchInput: {
-    minHeight: 40,
     fontSize: 13.5,
     color: Colors.text,
     flex: 1,

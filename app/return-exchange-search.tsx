@@ -99,25 +99,46 @@ export default function ReturnExchangeSearchScreen() {
 
   useEffect(() => {
     const trimmedQuery = query.trim();
+    const normalizedPhone = trimmedQuery.replace(/\D/g, '').slice(-10);
+    const isPhoneQuery = /^\d+$/.test(trimmedQuery.replace(/\s+/g, '')) && normalizedPhone.length > 0;
 
     if (!trimmedQuery) {
+      setOrders(latestReturnExchangeOrdersSnapshot);
+      setError('');
       setSearching(false);
       return;
+    }
+
+    if (latestReturnExchangeOrdersSnapshot.length > 0) {
+      const localMatches = latestReturnExchangeOrdersSnapshot.filter((order) => (
+        isPhoneQuery
+          ? order.customer.phone.replace(/\D/g, '').includes(normalizedPhone)
+          : (
+            order.customer.name.toLowerCase().includes(trimmedQuery.toLowerCase())
+            || order.customer.phone.replace(/\D/g, '').includes(normalizedPhone)
+            || order.orderNumber.toLowerCase().includes(trimmedQuery.toLowerCase())
+            || order.id.toLowerCase().includes(trimmedQuery.toLowerCase())
+          )
+      ));
+
+      if (localMatches.length > 0) {
+        setOrders(localMatches);
+      }
     }
 
     let active = true;
     const timer = setTimeout(() => {
       setSearching(true);
-      const phone = trimmedQuery.replace(/\D/g, '').slice(-10);
 
       fetchOrderPlacements({
-        search: trimmedQuery,
-        phone: phone.length >= 3 ? phone : undefined,
-        orderNumber: trimmedQuery,
+        search: isPhoneQuery ? undefined : trimmedQuery,
+        phone: isPhoneQuery && normalizedPhone.length >= 3 ? normalizedPhone : undefined,
+        orderNumber: isPhoneQuery ? undefined : trimmedQuery,
         limit: 20,
       })
         .then((items) => {
           if (active) {
+            setError('');
             setOrders(items);
           }
         })

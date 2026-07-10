@@ -28,27 +28,13 @@ import { useResponsiveMetrics } from '@/lib/responsive';
 let latestOrdersSnapshot: OrderPlacementRecord[] = [];
 let hasHydratedFullOrdersSnapshot = false;
 
-function getCustomerOrderKey(order: OrderPlacementRecord) {
-  const normalizedName = order.customer.name.trim().toLowerCase();
-  const normalizedPhone = order.customer.phone.replace(/\D/g, '').slice(-10);
-  return `${normalizedName}::${normalizedPhone}`;
-}
-
-function dedupeOrdersByCustomer(orders: OrderPlacementRecord[]) {
-  const seenKeys = new Set<string>();
-  const nextOrders: OrderPlacementRecord[] = [];
-
-  for (const order of orders) {
-    const key = getCustomerOrderKey(order);
-    if (seenKeys.has(key)) {
-      continue;
-    }
-
-    seenKeys.add(key);
-    nextOrders.push(order);
-  }
-
-  return nextOrders;
+function toTitleCase(value: string) {
+  return value
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+    .join(' ');
 }
 
 function formatFilterDate(date: Date) {
@@ -123,17 +109,15 @@ export default function OrdersScreen() {
           return;
         }
 
-        const uniqueItems = dedupeOrdersByCustomer(items);
-
         if (hasFullSnapshot) {
           hasHydratedFullOrdersSnapshot = true;
-          latestOrdersSnapshot = uniqueItems;
-          setOrders(uniqueItems);
+          latestOrdersSnapshot = items;
+          setOrders(items);
           return;
         }
 
-        latestOrdersSnapshot = uniqueItems;
-        setOrders(uniqueItems);
+        latestOrdersSnapshot = items;
+        setOrders(items);
 
         if (items.length < initialLoadLimit) {
           hasHydratedFullOrdersSnapshot = true;
@@ -146,10 +130,9 @@ export default function OrdersScreen() {
               return;
             }
 
-            const uniqueAllItems = dedupeOrdersByCustomer(allItems);
             hasHydratedFullOrdersSnapshot = true;
-            latestOrdersSnapshot = uniqueAllItems;
-            setOrders(uniqueAllItems);
+            latestOrdersSnapshot = allItems;
+            setOrders(allItems);
           })
           .catch(() => {
             if (active) {
@@ -184,17 +167,17 @@ export default function OrdersScreen() {
   useEffect(() => (
     subscribeOrderPlacementUpdates((updatedOrder) => {
       setOrders((current) => {
-        const nextOrders = dedupeOrdersByCustomer([
+        const nextOrders = [
           updatedOrder,
           ...current.filter((item) => item.id !== updatedOrder.id),
-        ]);
+        ];
         latestOrdersSnapshot = nextOrders;
         return nextOrders;
       });
-      setSuggestions((current) => dedupeOrdersByCustomer([
+      setSuggestions((current) => [
         updatedOrder,
         ...current.filter((item) => item.id !== updatedOrder.id),
-      ]).slice(0, 6));
+      ].slice(0, 6));
     })
   ), []);
 
@@ -210,16 +193,14 @@ export default function OrdersScreen() {
     }
 
     if (hasHydratedFullOrdersSnapshot && latestOrdersSnapshot.length > 0) {
-      const localSuggestions = dedupeOrdersByCustomer(
-        latestOrdersSnapshot.filter((item) => (
+      const localSuggestions = latestOrdersSnapshot.filter((item) => (
           isPhoneQuery
             ? item.customer.phone.replace(/\D/g, '').includes(normalizedPhone)
             : (
               item.customer.name.toLowerCase().includes(trimmedQuery.toLowerCase())
               || item.orderNumber.toLowerCase().includes(trimmedQuery.toLowerCase())
             )
-        ))
-      ).slice(0, 6);
+        )).slice(0, 6);
 
       setSuggestions(localSuggestions);
       setSearching(false);
@@ -236,7 +217,7 @@ export default function OrdersScreen() {
       })
         .then((items) => {
           if (active) {
-            setSuggestions(dedupeOrdersByCustomer(items));
+            setSuggestions(items);
           }
         })
         .catch(() => {
@@ -558,28 +539,6 @@ export default function OrdersScreen() {
             </View>
           ) : null}
 
-          {(suggestions.length > 0 || searching) && searchValue.trim().length >= 2 ? (
-            <View style={[styles.dropdown, isTablet && styles.dropdownTablet]}>
-              {searching ? (
-                <Text style={styles.dropdownHint}>Searching...</Text>
-              ) : (
-                suggestions.map((item) => (
-                  <TouchableOpacity
-                    key={item.id}
-                    style={styles.dropdownItem}
-                    activeOpacity={0.86}
-                    onPress={() => {
-                      setSearchValue(item.customer.name || item.customer.phone);
-                      setSuggestions([]);
-                    }}
-                  >
-                    <Text style={styles.dropdownName}>{item.customer.name || 'Customer'}</Text>
-                    <Text style={styles.dropdownPhone}>{item.customer.phone}</Text>
-                  </TouchableOpacity>
-                ))
-              )}
-            </View>
-          ) : null}
         </View>
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -642,7 +601,8 @@ function OrderHistoryCard({
   const remainingAmount = Number(order.billing.remainingAmount ?? 0);
   const lensSummary = order.lensSelection.lensCategory || order.lensSelection.powerType || 'Lens';
   const totalPayable = Number(order.billing.totalPayable ?? 0).toLocaleString('en-IN');
-  const frameTitle = order.frame.selectedShape?.trim() || 'Lenscorridor frame';
+  const frameTitle = toTitleCase(order.frame.selectedShape || 'Lenscorridor frame');
+  const customerName = order.customer.name?.trim() || 'Customer';
 
   return (
     <TouchableOpacity
@@ -656,7 +616,7 @@ function OrderHistoryCard({
     >
       <View style={styles.customerStripRow}>
         <Text style={styles.customerStripText} numberOfLines={1}>
-          Customer Name - <Text style={styles.customerStripStrong}>{order.customer.name || 'Customer'}</Text>
+          Frame Shape - <Text style={styles.customerStripStrong}>{frameTitle}</Text>
         </Text>
         <View style={styles.phoneMetaRow}>
           <Phone size={isTablet ? scaleForTablet(10, 12, 14) : 10} color={Colors.primary} />
@@ -674,8 +634,11 @@ function OrderHistoryCard({
         </View>
 
         <View style={styles.productBody}>
-          <Text style={[styles.productTitle, isTablet && styles.productTitleTablet]}>
-            {frameTitle}
+          <Text
+            style={[styles.productTitle, styles.customerNameHighlight, isTablet && styles.productTitleTablet]}
+            numberOfLines={1}
+          >
+            {customerName}
           </Text>
 
           <Text style={[styles.productSub, isTablet && styles.productSubTablet]}>
@@ -1137,6 +1100,10 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: '#20242B',
+  },
+  customerNameHighlight: {
+    fontWeight: '700',
+    color: '#111827',
   },
   productTitleTablet: {
     fontSize: 13.5,
