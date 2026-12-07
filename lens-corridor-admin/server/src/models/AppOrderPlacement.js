@@ -81,4 +81,8 @@ const appOrderPlacementSchema = new mongoose.Schema({
   },
 }, { timestamps: true });
 
+// Supports the newest-first order list, including manager queries scoped to a store.
+appOrderPlacementSchema.index({ store_id: 1, createdAt: -1 });
+appOrderPlacementSchema.index({ createdAt: -1 });
+
 module.exports = mongoose.model('AppOrderPlacement', appOrderPlacementSchema);
