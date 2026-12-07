@@ -315,7 +315,7 @@ const updateOrderPlacementStatus = async (req, res) => {
         success: false,
         message: 'Order cannot be completed while purchase payment is pending.',
       });
-    }
+    } 
 
     document.status = nextStatus;
     await document.save();
