@@ -409,7 +409,7 @@ const updateOrderPlacementBilling = async (req, res) => {
   }
 };
 
-const listOrderPlacements = async (req, res) => {
+const listOrderPlacements1 = async (req, res) => {
   try {
     const searchQuery = String(req.query.search ?? '').trim();
     const phoneQuery = String(req.query.phone ?? '').replace(/\D/g, '').slice(-10);
@@ -463,6 +463,85 @@ const listOrderPlacements = async (req, res) => {
     res.json({
       success: true,
       count: items.length,
+      data: items.map(mapOrderPlacement),
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message || 'Failed to fetch order placements',
+    });
+  }
+};
+
+const listOrderPlacements = async (req, res) => {
+  try {
+    const searchQuery = String(req.query.search ?? '').trim();
+    const phoneQuery = String(req.query.phone ?? '').replace(/\D/g, '').slice(-10);
+    const orderNumberQuery = String(req.query.orderNumber ?? '').trim();
+    const storeIdQuery = String(req.query.storeId ?? '').trim();
+
+    // Pagination (default 20, max 100)
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const requestedLimit = parseInt(req.query.limit, 10);
+    const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
+      ? Math.min(requestedLimit, 100)
+      : 20;
+    const skip = (page - 1) * limit;
+
+    const filter = {};
+    const normalizedSearchPhone = searchQuery.replace(/\D/g, '').slice(-10);
+
+    if (searchQuery) {
+      const escapedSearch = searchQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const searchConditions = [
+        { 'customer.name': { $regex: escapedSearch, $options: 'i' } },
+        { orderNumber: { $regex: escapedSearch, $options: 'i' } },
+      ];
+
+      if (normalizedSearchPhone) {
+        searchConditions.push({ 'customer.phone': { $regex: normalizedSearchPhone } });
+      }
+
+      filter.$or = searchConditions;
+    }
+
+    if (phoneQuery) {
+      filter['customer.phone'] = { $regex: phoneQuery };
+    }
+
+    if (orderNumberQuery) {
+      const escapedOrderNumber = orderNumberQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.orderNumber = { $regex: escapedOrderNumber, $options: 'i' };
+    }
+
+    if (storeIdQuery) {
+      const resolvedStoreId = resolveStoreId(storeIdQuery);
+      if (resolvedStoreId) {
+        filter.store_id = resolvedStoreId;
+      } else {
+        filter['meta.store.id'] = storeIdQuery;
+      }
+    }
+
+    appendManagerStoreFilter(filter, req.user);
+
+    const [items, total] = await Promise.all([
+      AppOrderPlacement.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit)
+        .allowDiskUse(true) // safety net, MongoDB 4.4+
+        .lean(),
+      AppOrderPlacement.countDocuments(filter),
+    ]);
+
+    res.json({
+      success: true,
+      count: items.length,
+      total,
+      page,
+      limit,
+      totalPages: Math.ceil(total / limit) || 1,
       data: items.map(mapOrderPlacement),
     });
   } catch (error) {
